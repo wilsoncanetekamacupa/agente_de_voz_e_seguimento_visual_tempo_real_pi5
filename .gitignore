@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.wav
+*.onnx
+*.bin
+*.pt
+*.pth
+*.tmp
+.DS_Store

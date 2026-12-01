@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agente — Olhos Minions</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #070a10;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #f0f6fc;
+      user-select: none;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: pointer;
+    }
+    .hud {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 82vw;
+      text-align: center;
+      pointer-events: none;
+    }
+    .estado {
+      font-size: 12px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #93c5fd;
+      margin-bottom: 6px;
+    }
+    .fala {
+      font-size: clamp(15px, 2vw, 21px);
+      line-height: 1.35;
+      color: #ffffff;
+    }
+    .badge {
+      position: fixed;
+      top: 14px;
+      right: 16px;
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(24, 30, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <div id="wsBadge" class="badge">WS: a ligar...</div>
+  <canvas id="eyesCanvas"></canvas>
+  <div class="hud">
+    <div id="estadoLabel" class="estado">espera</div>
+    <div id="falaLabel" class="fala"></div>
+  </div>
+
+  <script>
+    const WS_URL = `ws://${window.location.hostname || "localhost"}:8765`;
+    const canvas = document.getElementById("eyesCanvas");
+    const ctx = canvas.getContext("2d");
+    const estadoLabel = document.getElementById("estadoLabel");
+    const falaLabel = document.getElementById("falaLabel");
+    const wsBadge = document.getElementById("wsBadge");
+
+    let w = 0, h = 0, dpr = 1;
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    const ui = {
+      estado: "espera",
+      fala: "",
+      camX: 0,
+      camY: 0,
+      lastCamTime: 0,
+      lookX: 0,
+      lookY: 0,
+      blink: 0,
+      blinking: false,
+      blinkDir: 1,
+      nextBlink: performance.now() + 2500,
+    };
+
+    function triggerBlink() {
+      if (!ui.blinking) {
+        ui.blinking = true;
+        ui.blinkDir = 1;
+        ui.blink = 0;
+      }
+    }
+
+    function setEstado(novoEstado, fala) {
+      ui.estado = novoEstado;
+      estadoLabel.textContent = novoEstado;
+      if (typeof fala === "string") {
+        ui.fala = fala;
+        falaLabel.textContent = fala;
+      }
+    }
+
+    canvas.addEventListener("click", () => triggerBlink());
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "1") setEstado("espera", "Pronto.");
+      else if (e.key === "2") setEstado("ouvindo", "A ouvir...");
+      else if (e.key === "3") setEstado("pensando", "A pensar...");
+      else if (e.key === "4") setEstado("falando", "A falar...");
+      else if (e.key === " ") triggerBlink();
+    });
+
+    function drawMinionGoggleEye(cx, cy, radius, side, now) {
+      const openness = Math.max(0.04, 1 - ui.blink);
+      const rimWidth = Math.max(12, radius * 0.22);
+      const innerR = radius - rimWidth * 0.5;
+
+      ctx.save();
+      ctx.fillStyle = "#111827";
+      const strapW = rimWidth * 0.85;
+      const strapH = rimWidth * 0.9;
+      ctx.fillRect(cx + side * (radius - 2), cy - strapH * 0.5, strapW, strapH);
+      ctx.restore();
+
+      ctx.save();
+      const rimGrad = ctx.createLinearGradient(0, cy - radius, 0, cy + radius);
+      rimGrad.addColorStop(0, "#e2e8f0");
+      rimGrad.addColorStop(0.5, "#94a3b8");
+      rimGrad.addColorStop(1, "#475569");
+      ctx.fillStyle = rimGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = Math.max(3, radius * 0.045);
+      ctx.stroke();
+
+      for (const dir of [-1, 1]) {
+        const bx = cx + side * (radius * 0.72);
+        const by = cy + dir * (radius * 0.68);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.beginPath();
+        ctx.arc(bx, by, Math.max(3.5, radius * 0.055), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+      ctx.clip();
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(cx - innerR, cy - innerR, innerR * 2, innerR * 2);
+
+      if (openness > 0.08) {
+        const maxShift = innerR * 0.44;
+        const px = cx + ui.lookX * maxShift;
+        const py = cy + ui.lookY * maxShift;
+        const irisR = innerR * 0.44;
+
+        const irisGrad = ctx.createRadialGradient(
+          px - irisR * 0.2,
+          py - irisR * 0.2,
+          irisR * 0.1,
+          px,
+          py,
+          irisR
+        );
+        if (ui.estado === "pensando") {
+          irisGrad.addColorStop(0, "#b45309");
+          irisGrad.addColorStop(0.7, "#78350f");
+          irisGrad.addColorStop(1, "#451a03");
+        } else {
+          irisGrad.addColorStop(0, "#92400e");
+          irisGrad.addColorStop(0.65, "#5c2d0c");
+          irisGrad.addColorStop(1, "#2c1404");
+        }
+
+        ctx.fillStyle = irisGrad;
+        ctx.beginPath();
+        ctx.arc(px, py, irisR, 0, Math.PI * 2);
+        ctx.fill();
+
+        const pupilPulse = ui.estado === "falando" ? 1 + 0.06 * Math.sin(now * 0.018) : 1;
+        const pupilR = irisR * (ui.estado === "ouvindo" ? 0.44 : 0.5) * pupilPulse;
+        ctx.fillStyle = "#090d16";
+        ctx.beginPath();
+        ctx.arc(px, py, pupilR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
+        ctx.beginPath();
+        ctx.arc(px + irisR * 0.3, py - irisR * 0.3, irisR * 0.18, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+        ctx.beginPath();
+        ctx.arc(px - irisR * 0.22, py + irisR * 0.22, irisR * 0.08, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (openness < 1) {
+        const lidH = innerR * 2 * (1 - openness);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(cx - innerR, cy - innerR, innerR * 2, lidH);
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - innerR, cy - innerR + lidH);
+        ctx.lineTo(cx + innerR, cy - innerR + lidH);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    function frame(now) {
+      if (!ui.blinking && now >= ui.nextBlink) {
+        triggerBlink();
+        ui.nextBlink = now + 2600 + Math.random() * 2800;
+      }
+      if (ui.blinking) {
+        ui.blink += ui.blinkDir * 0.15;
+        if (ui.blink >= 1) {
+          ui.blink = 1;
+          ui.blinkDir = -1;
+        } else if (ui.blink <= 0) {
+          ui.blink = 0;
+          ui.blinking = false;
+        }
+      }
+
+      const camRecent = (now - ui.lastCamTime) < 1200;
+      let tx = 0, ty = 0;
+      if (camRecent) {
+        tx = ui.camX;
+        ty = ui.camY;
+      } else if (ui.estado === "pensando") {
+        tx = 0.35;
+        ty = -0.35;
+      }
+
+      ui.lookX += (tx - ui.lookX) * 0.22;
+      ui.lookY += (ty - ui.lookY) * 0.22;
+
+      ctx.clearRect(0, 0, w, h);
+
+      const eyeR = Math.min(w * 0.145, h * 0.21, 130);
+      const spacing = eyeR * 1.06;
+      const centerY = h * 0.48;
+
+      drawMinionGoggleEye(w * 0.5 - spacing, centerY, eyeR, -1, now);
+      drawMinionGoggleEye(w * 0.5 + spacing, centerY, eyeR, 1, now);
+
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    function connect() {
+      const ws = new WebSocket(WS_URL);
+      ws.onopen = () => {
+        wsBadge.textContent = "WS: ligado";
+        wsBadge.style.color = "#86efac";
+      };
+      ws.onclose = () => {
+        wsBadge.textContent = "WS: a religar...";
+        wsBadge.style.color = "#fcd34d";
+        setTimeout(connect, 1500);
+      };
+      ws.onerror = () => ws.close();
+      ws.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(ev.data);
+          if (typeof data.x === "number") {
+            ui.camX = Math.max(-1, Math.min(1, data.x));
+            ui.lastCamTime = performance.now();
+          }
+          if (typeof data.y === "number") {
+            ui.camY = Math.max(-1, Math.min(1, data.y));
+            ui.lastCamTime = performance.now();
+          }
+          if (typeof data.estado === "string") setEstado(data.estado, data.fala);
+          else if (typeof data.fala === "string") {
+            ui.fala = data.fala;
+            falaLabel.textContent = data.fala;
+          }
+          if (data.piscar) triggerBlink();
+        } catch (_) {}
+      };
+    }
+    connect();
+  </script>
+</body>
+</html>
