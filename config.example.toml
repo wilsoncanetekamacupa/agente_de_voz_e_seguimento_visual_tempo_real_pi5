@@ -24,21 +24,26 @@ piper_bin = "/home/kamacupa/agente-env/bin/piper"
 piper_model = "/home/kamacupa/piper-voices/pt_BR-faber-medium.onnx"
 whisper_model = "base"
 whisper_language = "pt"
-whisper_threads = 4
-whisper_beam_size = 3
+whisper_threads = 2
+whisper_compute_type = "int8"
+whisper_beam_size = 1
 normalize_audio = true
 min_rms = 550.0
 adaptive_vad = true
 noise_multiplier = 2.2
 preroll_seconds = 0.5
-silence_seconds = 1.15
+silence_seconds = 0.65 # aumenta se as palavras estiverem a ser cortadas
+max_record_seconds = 14.0
+audio_drain_seconds = 0.25
+post_tts_cooldown = 0.45
 
 [llm]
 ollama_url = "http://localhost:11434"
-model = "llama3.2:3b"
-max_history_turns = 10
-num_ctx = 3072
-num_predict = 160
+model = "llama3.2:3b" # compare com llama3.2:1b usando agente_olhos.benchmark_ollama
+max_history_turns = 4
+num_ctx = 2048
+num_predict = 96
+keep_alive = "30m"
 temperature = 0.3
 stream = true
 

@@ -44,10 +44,11 @@ _CORRECTION_RE = re.compile(
     r"^(?:quando\s+(?:eu\s+)?disser\s+(.+?)\s+quero\s+dizer\s+(.+)|corrige\s+(.+?)\s+para\s+(.+))$",
     re.IGNORECASE,
 )
+_REMOVE_FACT_RE = re.compile(r"^(?:remove|apaga|esquece)\s+(?:o\s+)?facto\s+(.+)$", re.IGNORECASE)
 
 
 class AssistantMemory:
-    """Armazena perfil do utilizador, factos aprendidos, tarefas, correções e histórico."""
+    """Armazena dados pessoais persistentes e mantém o histórico apenas na sessão."""
 
     def __init__(self, path: str | Path | None = None, max_facts: int = 60) -> None:
         self.path = Path(path) if path else (PROJECT_ROOT / "data" / "memoria.json")
@@ -58,8 +59,8 @@ class AssistantMemory:
             "facts": [],
             "tasks": [],
             "corrections": {},
-            "history": [],
         }
+        self._history: list[dict[str, str]] = []
         self.load()
 
     def load(self) -> None:
@@ -85,13 +86,6 @@ class AssistantMemory:
                     for k, v in loaded["corrections"].items()
                     if str(k).strip() and str(v).strip()
                 }
-            if isinstance(loaded.get("history"), list):
-                self._data["history"] = [
-                    {"role": str(m["role"]), "content": str(m["content"])}
-                    for m in loaded["history"]
-                    if isinstance(m, dict) and "role" in m and "content" in m
-                ]
-
     def save(self) -> None:
         with self._lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -131,6 +125,19 @@ class AssistantMemory:
     def list_facts(self) -> list[str]:
         with self._lock:
             return list(self._data["facts"])
+
+    def remove_fact(self, fact: str) -> bool:
+        target = re.sub(r"\s+", " ", fact).strip(" .")
+        if not target:
+            return False
+        with self._lock:
+            facts = self._data["facts"]
+            match = next((item for item in facts if item.casefold() == target.casefold()), None)
+            if match is None:
+                return False
+            facts.remove(match)
+            self.save()
+            return True
 
     def add_task(self, text: str) -> dict[str, Any]:
         clean = re.sub(r"\s+", " ", text).strip(" .")
@@ -191,19 +198,17 @@ class AssistantMemory:
 
     def get_history(self) -> list[dict[str, str]]:
         with self._lock:
-            return [dict(m) for m in self._data["history"]]
+            return [dict(m) for m in self._history]
 
     def set_history(self, messages: list[dict[str, str]]) -> None:
         with self._lock:
-            self._data["history"] = [
+            self._history = [
                 {"role": str(m["role"]), "content": str(m["content"])} for m in messages
             ]
-            self.save()
 
     def clear_history(self) -> None:
         with self._lock:
-            self._data["history"] = []
-            self.save()
+            self._history.clear()
 
     def reset_all(self) -> None:
         with self._lock:
@@ -212,8 +217,8 @@ class AssistantMemory:
                 "facts": [],
                 "tasks": [],
                 "corrections": {},
-                "history": [],
             }
+            self._history.clear()
             self.save()
 
     def summary(self) -> dict[str, Any]:
@@ -224,7 +229,7 @@ class AssistantMemory:
                 "facts": list(self._data["facts"]),
                 "pending_tasks": [dict(t) for t in self._data["tasks"] if not t.get("done")],
                 "corrections": dict(self._data["corrections"]),
-                "history_turns": len(self._data["history"]) // 2,
+                "history_turns": len(self._history) // 2,
             }
 
     def build_whisper_prompt(self) -> str:
@@ -313,6 +318,13 @@ class AssistantMemory:
                     "fala": f"Aprendido! Sempre que disseres {wrong}, vou entender {right}.",
                     "estado": "feliz",
                 }
+
+        m_remove_fact = _REMOVE_FACT_RE.match(clean)
+        if m_remove_fact:
+            fact = m_remove_fact.group(1).strip()
+            if self.remove_fact(fact):
+                return {"fala": "Facto removido da memória.", "estado": "feliz"}
+            return {"fala": "Não encontrei esse facto na memória.", "estado": "espera"}
 
         m_learn = _LEARN_RE.match(clean)
         if m_learn:

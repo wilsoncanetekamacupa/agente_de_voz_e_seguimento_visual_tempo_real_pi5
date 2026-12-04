@@ -29,6 +29,9 @@ from agente_olhos.ws_transport import WebSocketClosed, connect_ws
 
 logger = logging.getLogger("agente_olhos.voice")
 
+_PIPER_VOICE_CACHE: dict[str, Any] = {}
+_PIPER_VOICE_LOCK = threading.Lock()
+
 
 def compute_rms_int16(chunk: bytes) -> float:
     """Calcula a amplitude RMS de um bloco PCM S16_LE."""
@@ -133,6 +136,9 @@ def record_speech_wav(
     config: VoiceConfig,
     noise_floor: AdaptiveNoiseFloor | None = None,
     on_rms: Callable[[float], None] | None = None,
+    *,
+    drain_seconds: float = 0.0,
+    stop_event: threading.Event | None = None,
 ) -> str | None:
     """Grava fala do microfone ALSA e devolve o caminho de um WAV temporário (ou None)."""
     block_dur = 0.15
@@ -161,7 +167,15 @@ def record_speech_wav(
 
     def _chunk_iter() -> Iterable[bytes]:
         assert proc.stdout is not None
+        drain_chunks = max(0, int(math.ceil(drain_seconds / block_dur)))
+        for _ in range(drain_chunks):
+            if stop_event is not None and stop_event.is_set():
+                return
+            if len(proc.stdout.read(bytes_per_block)) < bytes_per_block:
+                return
         while True:
+            if stop_event is not None and stop_event.is_set():
+                return
             data = proc.stdout.read(bytes_per_block)
             if not data or len(data) < bytes_per_block:
                 break
@@ -179,25 +193,40 @@ def record_speech_wav(
             on_rms=on_rms,
         )
     finally:
-        proc.terminate()
+        terminated_by_us = proc.poll() is None
+        if terminated_by_us:
+            proc.terminate()
         try:
-            proc.wait(timeout=1.0)
+            return_code = proc.wait(timeout=1.0)
         except subprocess.TimeoutExpired:
             proc.kill()
+            return_code = proc.wait()
+        if (
+            return_code != 0
+            and not terminated_by_us
+            and not (stop_event is not None and stop_event.is_set())
+        ):
+            raise subprocess.CalledProcessError(return_code, proc.args)
 
     if pcm is None:
         return None
 
-    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
-        wav_path = tmp.name
+    wav_path = ""
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+            wav_path = tmp.name
 
-    with wave.open(wav_path, "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(config.sample_rate)
-        wf.writeframes(pcm)
+        with wave.open(wav_path, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(config.sample_rate)
+            wf.writeframes(pcm)
 
-    return wav_path
+        return wav_path
+    except Exception:
+        if wav_path and os.path.exists(wav_path):
+            os.remove(wav_path)
+        raise
 
 
 def load_whisper_model(config: VoiceConfig) -> Any:
@@ -211,7 +240,7 @@ def load_whisper_model(config: VoiceConfig) -> Any:
     return WhisperModel(
         config.whisper_model,
         device="cpu",
-        compute_type="int8",
+        compute_type=config.whisper_compute_type,
         cpu_threads=config.whisper_threads,
     )
 
@@ -298,28 +327,57 @@ def extract_wav_envelope(wav_path: str, fps: float = 15.0) -> list[float]:
             rms = float(np.sqrt(np.mean(seg * seg)))
             levels.append(round(min(1.0, rms / 9000.0), 3))
         return levels
-    except Exception:
+    except (OSError, wave.Error):
         return []
+
+
+def _get_piper_voice(model_path: str) -> Any | None:
+    """Carrega uma voz Piper uma vez e reutiliza-a entre frases."""
+    try:
+        from piper_tts import PiperVoice
+    except ModuleNotFoundError as exc:
+        if exc.name != "piper_tts":
+            raise
+        return None
+
+    cache_key = str(Path(model_path).resolve())
+    with _PIPER_VOICE_LOCK:
+        voice = _PIPER_VOICE_CACHE.get(cache_key)
+        if voice is None:
+            voice = PiperVoice.load(cache_key)
+            _PIPER_VOICE_CACHE[cache_key] = voice
+            logger.info("Voz Piper carregada e mantida em memória: %s", cache_key)
+        return voice
 
 
 def speak_text(
     text: str,
     config: VoiceConfig,
     on_level: Callable[[float], None] | None = None,
+    *,
+    stop_event: threading.Event | None = None,
 ) -> None:
     """Sintetiza texto com Piper (ou espeak-ng de fallback) e reproduz via aplay."""
     clean = sanitize_for_speech(text)
     if not clean:
         return
 
+    if stop_event is not None and stop_event.is_set():
+        return
+
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
         out_wav = tmp.name
 
     try:
+        synthesis_started = time.perf_counter()
         piper_exists = Path(config.piper_bin).is_file() or shutil.which(config.piper_bin)
         model_exists = Path(config.piper_model).is_file()
 
-        if piper_exists and model_exists:
+        voice = _get_piper_voice(config.piper_model) if model_exists else None
+        if voice is not None:
+            with wave.open(out_wav, "wb") as wav_file:
+                voice.synthesize_wav(clean, wav_file)
+        elif piper_exists and model_exists:
             subprocess.run(
                 [config.piper_bin, "--model", config.piper_model, "--output_file", out_wav],
                 input=clean.encode("utf-8"),
@@ -339,21 +397,44 @@ def speak_text(
                 stderr=subprocess.DEVNULL,
             )
 
+        logger.info("TTS sintetizado em %.3fs", time.perf_counter() - synthesis_started)
+        if stop_event is not None and stop_event.is_set():
+            return
+
         envelope = extract_wav_envelope(out_wav, fps=15.0) if on_level else []
         proc = subprocess.Popen(
             ["aplay", "-q", "-D", config.playback_device, out_wav],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        if envelope and on_level is not None:
-            for lvl in envelope:
-                if proc.poll() is not None:
+        playback_started = time.perf_counter()
+        try:
+            if envelope and on_level is not None:
+                for lvl in envelope:
+                    if proc.poll() is not None:
+                        break
+                    if stop_event is not None and stop_event.is_set():
+                        proc.terminate()
+                        break
+                    on_level(lvl)
+                    time.sleep(1.0 / 15.0)
+            while proc.poll() is None:
+                if stop_event is not None and stop_event.is_set():
+                    proc.terminate()
                     break
-                on_level(lvl)
-                time.sleep(1.0 / 15.0)
-        proc.wait()
-        if on_level is not None:
-            on_level(0.0)
+                time.sleep(0.05)
+            try:
+                proc.wait(timeout=1.0)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait()
+            logger.info("Reprodução TTS terminou em %.3fs", time.perf_counter() - playback_started)
+            if on_level is not None:
+                on_level(0.0)
     finally:
         if os.path.exists(out_wav):
             os.remove(out_wav)
@@ -402,17 +483,21 @@ def _stream_llm_and_speak(
     voice_cfg: VoiceConfig,
     on_sentence_start: Callable[[str], None],
     on_level: Callable[[float], None],
+    stop_event: threading.Event | None = None,
 ) -> str:
     """Executa streaming do Ollama e reproduz cada frase assim que fica pronta."""
     if not ollama.config.stream:
+        llm_started = time.perf_counter()
         resposta = ollama.chat(pergunta)
+        logger.info("LLM respondeu em %.3fs (modo não-stream)", time.perf_counter() - llm_started)
         if resposta:
             on_sentence_start(resposta)
-            speak_text(resposta, voice_cfg, on_level=on_level)
+            speak_text(resposta, voice_cfg, on_level=on_level, stop_event=stop_event)
         return resposta
 
     sentence_q: queue.Queue[str | None] = queue.Queue()
     spoken_parts: list[str] = []
+    worker_errors: list[Exception] = []
 
     def _tts_worker() -> None:
         while True:
@@ -422,7 +507,11 @@ def _stream_llm_and_speak(
                     return
                 spoken_parts.append(item)
                 on_sentence_start(" ".join(spoken_parts))
-                speak_text(item, voice_cfg, on_level=on_level)
+                try:
+                    speak_text(item, voice_cfg, on_level=on_level, stop_event=stop_event)
+                except Exception as exc:
+                    worker_errors.append(exc)
+                    logger.exception("Falha ao sintetizar ou reproduzir TTS")
             finally:
                 sentence_q.task_done()
 
@@ -430,8 +519,14 @@ def _stream_llm_and_speak(
     worker.start()
 
     buf = ""
+    llm_started = time.perf_counter()
+    first_delta_at: float | None = None
     try:
-        for delta in ollama.chat_stream(pergunta):
+        for delta in ollama.chat_stream(pergunta, stop_event=stop_event):
+            if stop_event is not None and stop_event.is_set():
+                break
+            if first_delta_at is None:
+                first_delta_at = time.perf_counter()
             buf += delta
             ready, buf = split_complete_sentences(buf)
             for sentence in ready:
@@ -445,7 +540,32 @@ def _stream_llm_and_speak(
         sentence_q.put(None)
         worker.join()
 
+    first_delta_latency = (
+        first_delta_at - llm_started if first_delta_at is not None else time.perf_counter() - llm_started
+    )
+    logger.info(
+        "LLM: primeiro token em %.3fs; stream concluído em %.3fs",
+        first_delta_latency,
+        time.perf_counter() - llm_started,
+    )
+    if worker_errors:
+        raise worker_errors[0]
     return " ".join(spoken_parts).strip()
+
+
+async def _run_thread_with_stop(
+    function: Callable[..., Any],
+    *args: Any,
+    cancel_event: threading.Event,
+    **kwargs: Any,
+) -> Any:
+    task = asyncio.create_task(asyncio.to_thread(function, *args, **kwargs))
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        cancel_event.set()
+        await asyncio.gather(task, return_exceptions=True)
+        raise
 
 
 async def run_voice_agent(config: AppConfig, ws_url: str | None = None) -> None:
@@ -486,9 +606,16 @@ async def run_voice_agent(config: AppConfig, ws_url: str | None = None) -> None:
                             loop,
                         )
 
+                    record_stop = threading.Event()
                     try:
-                        wav_path = await asyncio.to_thread(
-                            record_speech_wav, config.voice, noise_floor, _emit_mic_level
+                        wav_path = await _run_thread_with_stop(
+                            record_speech_wav,
+                            config.voice,
+                            noise_floor,
+                            _emit_mic_level,
+                            drain_seconds=config.voice.audio_drain_seconds,
+                            stop_event=record_stop,
+                            cancel_event=record_stop,
                         )
                     except Exception as exc:
                         logger.error("Erro na gravação de áudio: %s", exc)
@@ -499,15 +626,26 @@ async def run_voice_agent(config: AppConfig, ws_url: str | None = None) -> None:
                     if wav_path is None:
                         continue
 
-                    texto = await asyncio.to_thread(
-                        transcribe_wav,
-                        whisper_model,
-                        wav_path,
-                        config.voice.whisper_language,
-                        beam_size=config.voice.whisper_beam_size,
-                        initial_prompt=ollama.memory.build_whisper_prompt(),
-                        normalize_audio=config.voice.normalize_audio,
-                    )
+                    capture_ended = time.perf_counter()
+                    stt_started = time.perf_counter()
+                    try:
+                        texto = await asyncio.to_thread(
+                            transcribe_wav,
+                            whisper_model,
+                            wav_path,
+                            config.voice.whisper_language,
+                            beam_size=config.voice.whisper_beam_size,
+                            initial_prompt=ollama.memory.build_whisper_prompt(),
+                            normalize_audio=config.voice.normalize_audio,
+                        )
+                    except Exception as exc:
+                        logger.exception("Falha na transcrição STT")
+                        await _send_state(ws, "erro", "Não consegui transcrever o áudio.")
+                        await asyncio.sleep(1.0)
+                        await _send_state(ws, "espera", "Pronto.", piscar=True)
+                        continue
+                    finally:
+                        logger.info("STT concluído em %.3fs", time.perf_counter() - stt_started)
                     if not texto:
                         continue
 
@@ -523,7 +661,14 @@ async def run_voice_agent(config: AppConfig, ws_url: str | None = None) -> None:
                             fala_cmd,
                             tema=local_cmd.get("tema"),
                         )
-                        await asyncio.to_thread(speak_text, fala_cmd, config.voice)
+                        speech_stop = threading.Event()
+                        await _run_thread_with_stop(
+                            speak_text,
+                            fala_cmd,
+                            config.voice,
+                            cancel_event=speech_stop,
+                            stop_event=speech_stop,
+                        )
                         await _send_state(ws, "espera", fala_cmd, piscar=True)
                         await asyncio.sleep(config.voice.post_tts_cooldown)
                         continue
@@ -544,7 +689,16 @@ async def run_voice_agent(config: AppConfig, ws_url: str | None = None) -> None:
                             loop,
                         )
 
+                    first_audio_logged = False
+
                     def _on_tts_level(lvl: float) -> None:
+                        nonlocal first_audio_logged
+                        if lvl > 0.0 and not first_audio_logged:
+                            first_audio_logged = True
+                            logger.info(
+                                "Fim da captura até ao início do áudio: %.3fs",
+                                time.perf_counter() - capture_ended,
+                            )
                         asyncio.run_coroutine_threadsafe(
                             _send_json_safe(
                                 ws, {"type": "audio", "nivel": lvl, "origem": "voz"}
@@ -552,14 +706,17 @@ async def run_voice_agent(config: AppConfig, ws_url: str | None = None) -> None:
                             loop,
                         )
 
+                    speech_stop = threading.Event()
                     try:
-                        resposta = await asyncio.to_thread(
+                        resposta = await _run_thread_with_stop(
                             _stream_llm_and_speak,
                             ollama,
                             texto,
                             config.voice,
                             _on_sentence,
                             _on_tts_level,
+                            cancel_event=speech_stop,
+                            stop_event=speech_stop,
                         )
                         if not resposta:
                             resposta = "Não obtive resposta neste momento."
@@ -574,6 +731,7 @@ async def run_voice_agent(config: AppConfig, ws_url: str | None = None) -> None:
                         logger.error("Erro inesperado no turno de voz: %s", exc)
                         await _send_state(ws, "erro", "Erro interno no processamento.")
                         await asyncio.sleep(2.0)
+                        await _send_state(ws, "espera", "Pronto.", piscar=True)
 
                     await asyncio.sleep(config.voice.post_tts_cooldown)
 

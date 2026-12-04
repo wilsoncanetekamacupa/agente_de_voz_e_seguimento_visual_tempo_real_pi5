@@ -50,15 +50,17 @@ class VoiceConfig:
     sample_rate: int = 16000
     whisper_model: str = "base"
     whisper_language: str = "pt"
-    whisper_threads: int = 4
-    whisper_beam_size: int = 3
+    whisper_threads: int = 2
+    whisper_compute_type: str = "int8"
+    whisper_beam_size: int = 1
     normalize_audio: bool = True
     min_rms: float = 550.0
     adaptive_vad: bool = True
     noise_multiplier: float = 2.2
     preroll_seconds: float = 0.5
-    silence_seconds: float = 1.15
+    silence_seconds: float = 0.65
     max_record_seconds: float = 14.0
+    audio_drain_seconds: float = 0.25
     post_tts_cooldown: float = 0.45
 
 
@@ -72,13 +74,13 @@ class LLMConfig:
         "Fala sempre em português claro, natural, direto e útil (no máximo 2 a 3 frases curtas). "
         "Usa o contexto pessoal, a hora atual e as tarefas do utilizador quando forem relevantes. "
         "Não uses listas com marcadores, markdown nem emojis porque as respostas são lidas em voz alta. "
-        "Se o utilizador revelar um facto pessoal importante ou preferência duradoura sobre si (ex: profissão, gostos, rotina), "
-        "podes acrescentar exatamente no fim da resposta uma etiqueta discreta [MEMORIA: facto curto]. "
+        "Só guarda factos pessoais quando o utilizador pedir explicitamente para os guardar. "
         "Se a pergunta estiver ambígua ou incompleta, pede educadamente para esclarecer."
     )
-    max_history_turns: int = 10
-    num_ctx: int = 3072
-    num_predict: int = 160
+    max_history_turns: int = 4
+    num_ctx: int = 2048
+    num_predict: int = 96
+    keep_alive: str = "30m"
     temperature: float = 0.3
     top_p: float = 0.9
     repeat_penalty: float = 1.15
@@ -166,12 +168,15 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
         ("AGENTE_PIPER_MODEL", cfg.voice, "piper_model"),
         ("AGENTE_WHISPER_MODEL", cfg.voice, "whisper_model"),
         ("AGENTE_WHISPER_LANGUAGE", cfg.voice, "whisper_language"),
+        ("AGENTE_WHISPER_THREADS", cfg.voice, "whisper_threads"),
+        ("AGENTE_WHISPER_COMPUTE_TYPE", cfg.voice, "whisper_compute_type"),
         ("AGENTE_WHISPER_BEAM", cfg.voice, "whisper_beam_size"),
         ("AGENTE_NORMALIZE_AUDIO", cfg.voice, "normalize_audio"),
         ("AGENTE_LIMIAR_RMS", cfg.voice, "min_rms"),
         ("AGENTE_ADAPTIVE_VAD", cfg.voice, "adaptive_vad"),
         ("AGENTE_OLLAMA_URL", cfg.llm, "ollama_url"),
         ("AGENTE_OLLAMA_MODEL", cfg.llm, "model"),
+        ("AGENTE_OLLAMA_KEEP_ALIVE", cfg.llm, "keep_alive"),
         ("AGENTE_MEMORY_PATH", cfg.llm, "memory_path"),
         ("AGENTE_OLLAMA_STREAM", cfg.llm, "stream"),
         ("AGENTE_UI_THEME", cfg.ui, "default_theme"),

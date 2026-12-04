@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -58,6 +59,42 @@ class TestAssistantMemory(unittest.TestCase):
             self.assertEqual(clean, "Combinado! Vou lembrar-me disso.")
             self.assertEqual(learned, ["Prefere café sem açúcar"])
             self.assertIn("Prefere café sem açúcar", mem.list_facts())
+
+    def test_session_history_is_not_loaded_or_saved_with_memory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "memoria.json"
+            path.write_text(
+                json.dumps(
+                    {
+                        "facts": ["Prefere café"],
+                        "history": [{"role": "user", "content": "pergunta antiga"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            memory = AssistantMemory(path)
+            self.assertEqual(memory.get_history(), [])
+            self.assertEqual(memory.list_facts(), ["Prefere café"])
+            memory.set_history([{"role": "user", "content": "turno desta sessão"}])
+            self.assertEqual(memory.get_history()[0]["content"], "turno desta sessão")
+            memory.add_fact("Usa Linux")
+
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertNotIn("history", saved)
+            reloaded = AssistantMemory(path)
+            self.assertEqual(reloaded.get_history(), [])
+            self.assertIn("Usa Linux", reloaded.list_facts())
+
+    def test_user_can_explicitly_remove_a_fact(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            memory = AssistantMemory(Path(tmp) / "memoria.json")
+            memory.add_fact("Prefere café")
+
+            result = memory.try_handle_intent("Apaga o facto Prefere café")
+
+            self.assertIsNotNone(result)
+            self.assertEqual(memory.list_facts(), [])
 
     def test_time_and_date_intents(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

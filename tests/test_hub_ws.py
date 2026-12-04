@@ -6,7 +6,9 @@ import asyncio
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
+from typing import Any
 from urllib.request import Request, urlopen
 
 from agente_olhos.config import AppConfig
@@ -89,6 +91,34 @@ class TestHubIntegration(unittest.IsolatedAsyncioTestCase):
                 received = json.loads(await asyncio.wait_for(viewer.recv(), timeout=2.0))
                 self.assertEqual(received["estado"], "falando")
                 self.assertTrue(received["fala"].startswith("Olá"))
+
+    async def test_restart_resets_session_history_and_eye_state(self) -> None:
+        self.hub.ollama.memory.set_history(
+            [{"role": "user", "content": "pergunta antes do reinício"}]
+        )
+        self.hub.state.estado = "falando"
+
+        await self.hub.stop()
+        await self.hub.start()
+
+        self.assertEqual(self.hub.ollama.get_history(), [])
+        self.assertEqual(self.hub.state.estado, "espera")
+
+    async def test_stop_cancels_pending_websocket_chat(self) -> None:
+        async def pending_chat(_question: str) -> dict[str, Any]:
+            if not _question:
+                raise AssertionError("A pergunta de teste não pode estar vazia")
+            await asyncio.Future()
+            return {"ok": True}
+
+        with patch.object(self.hub, "_process_chat_question", pending_chat):
+            self.hub._schedule_chat_question("pergunta pendente")
+            await asyncio.sleep(0)
+            self.assertEqual(len(self.hub._chat_tasks), 1)
+
+            await self.hub.stop()
+
+        self.assertEqual(self.hub._chat_tasks, set())
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 vision = ["opencv-python>=4.9.0"]
-voice = ["faster-whisper>=1.0.0"]
+voice = ["faster-whisper>=1.0.0", "piper-tts>=1.9.0"]
 
 [project.scripts]
 agente-olhos = "run:main"

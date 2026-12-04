@@ -40,6 +40,18 @@ class TestConfig(unittest.TestCase):
                 self.assertFalse(cfg.vision.mirror)
                 self.assertEqual(cfg.llm.model, "llama3.1:8b")
 
+    def test_example_config_contains_latency_tuning(self) -> None:
+        example = Path(__file__).resolve().parent.parent / "config.example.toml"
+        with patch.dict(os.environ, {}, clear=True):
+            cfg = load_config(example)
+
+        self.assertEqual(cfg.voice.whisper_beam_size, 1)
+        self.assertEqual(cfg.voice.whisper_threads, 2)
+        self.assertEqual(cfg.voice.silence_seconds, 0.65)
+        self.assertEqual(cfg.llm.keep_alive, "30m")
+        self.assertEqual(cfg.llm.num_ctx, 2048)
+        self.assertEqual(cfg.llm.num_predict, 96)
+
 
 if __name__ == "__main__":
     unittest.main()

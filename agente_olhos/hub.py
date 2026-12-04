@@ -37,6 +37,7 @@ class EyesHub:
         self.clients: set[WebSocketPeer] = set()
         self.ollama = OllamaClient(self.config.llm)
         self._chat_lock = asyncio.Lock()
+        self._chat_tasks: set[asyncio.Task[dict[str, Any]]] = set()
         self._server: DualServer | None = None
         self._heartbeat_task: asyncio.Task[None] | None = None
 
@@ -47,6 +48,8 @@ class EyesHub:
         return self.config.server.port
 
     async def start(self) -> None:
+        self.state = EyeState(tema=self.config.ui.default_theme)
+        self.ollama.clear_history()
         self._server = DualServer(
             self.config.server.host,
             self.config.server.port,
@@ -63,6 +66,12 @@ class EyesHub:
         )
 
     async def stop(self) -> None:
+        chat_tasks = list(self._chat_tasks)
+        for task in chat_tasks:
+            task.cancel()
+        if chat_tasks:
+            await asyncio.gather(*chat_tasks, return_exceptions=True)
+        self._chat_tasks.clear()
         if self._heartbeat_task is not None:
             self._heartbeat_task.cancel()
             try:
@@ -74,6 +83,24 @@ class EyesHub:
         self.clients.clear()
         if self._server is not None:
             await self._server.stop()
+            self._server = None
+
+    def _schedule_chat_question(self, pergunta: str) -> None:
+        task = asyncio.create_task(self._process_chat_question(pergunta))
+        self._chat_tasks.add(task)
+
+        def _discard_task(done_task: asyncio.Task[dict[str, Any]]) -> None:
+            self._chat_tasks.discard(done_task)
+            if done_task.cancelled():
+                return
+            error = done_task.exception()
+            if error is not None:
+                logger.error(
+                    "Erro não tratado numa tarefa de chat",
+                    exc_info=(type(error), error, error.__traceback__),
+                )
+
+        task.add_done_callback(_discard_task)
 
     async def broadcast(
         self, payload: dict[str, Any], *, exclude: WebSocketPeer | None = None
@@ -245,7 +272,7 @@ class EyesHub:
                 if raw.get("type") == "chat" and isinstance(raw.get("pergunta"), str):
                     pergunta = raw["pergunta"].strip()
                     if pergunta:
-                        asyncio.create_task(self._process_chat_question(pergunta))
+                        self._schedule_chat_question(pergunta)
                     continue
 
                 normalized = normalize_and_apply(self.state, raw)

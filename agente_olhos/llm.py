@@ -74,6 +74,7 @@ class OllamaClient:
         self.config = config
         self.memory = memory or AssistantMemory(config.memory_path)
         self._lock = threading.Lock()
+        self._session_generation = 0
 
     @property
     def base_url(self) -> str:
@@ -86,6 +87,7 @@ class OllamaClient:
 
     def clear_history(self) -> None:
         with self._lock:
+            self._session_generation += 1
             self.memory.clear_history()
 
     def get_history(self) -> list[dict[str, str]]:
@@ -109,9 +111,16 @@ class OllamaClient:
         messages.append({"role": "user", "content": user_text})
         return messages
 
-    def _record_turn(self, user_text: str, assistant_text: str) -> None:
+    def _record_turn(
+        self,
+        user_text: str,
+        assistant_text: str,
+        session_generation: int,
+    ) -> None:
         max_msgs = max(0, self.config.max_history_turns * 2)
         with self._lock:
+            if session_generation != self._session_generation:
+                return
             if max_msgs == 0:
                 self.memory.clear_history()
                 return
@@ -127,7 +136,7 @@ class OllamaClient:
             "model": self.config.model,
             "messages": self._build_messages(user_text),
             "stream": stream,
-            "keep_alive": "30m",
+            "keep_alive": self.config.keep_alive,
             "options": {
                 "num_predict": self.config.num_predict,
                 "temperature": self.config.temperature,
@@ -144,11 +153,18 @@ class OllamaClient:
         except requests.RequestException:
             return False
 
-    def chat_stream(self, user_text: str) -> Iterator[str]:
-        """Transmite resposta limpa, retendo/extraindo etiquetas [MEMORIA: ...] sem as falar."""
+    def chat_stream(
+        self,
+        user_text: str,
+        stop_event: threading.Event | None = None,
+    ) -> Iterator[str]:
+        """Transmite a resposta sem expor ao utilizador etiquetas internas [MEMORIA: ...]."""
         url = f"{self.base_url}/api/chat"
         collected_raw: list[str] = []
         hold_buf = ""
+        stopped = False
+        with self._lock:
+            session_generation = self._session_generation
 
         with requests.post(
             url,
@@ -158,6 +174,9 @@ class OllamaClient:
         ) as resp:
             resp.raise_for_status()
             for raw_line in resp.iter_lines(decode_unicode=True):
+                if stop_event is not None and stop_event.is_set():
+                    stopped = True
+                    break
                 if not raw_line:
                     continue
                 chunk = json.loads(raw_line)
@@ -182,20 +201,21 @@ class OllamaClient:
                 if chunk.get("done"):
                     break
 
-        if hold_buf:
-            cleaned_tail, _ = self.memory.extract_and_store_from_reply(hold_buf)
+        if hold_buf and not stopped:
+            cleaned_tail = sanitize_for_speech(hold_buf)
             if cleaned_tail:
                 yield cleaned_tail
 
         full_raw = "".join(collected_raw)
-        clean_full, _ = self.memory.extract_and_store_from_reply(full_raw)
-        clean_full = sanitize_for_speech(clean_full)
-        if clean_full:
-            self._record_turn(user_text, clean_full)
+        clean_full = sanitize_for_speech(full_raw)
+        if clean_full and not stopped:
+            self._record_turn(user_text, clean_full, session_generation)
 
     def chat(self, user_text: str) -> str:
-        """Obtém uma resposta completa do Ollama, extraindo memórias e guardando histórico."""
+        """Obtém uma resposta completa do Ollama e guarda o turno na sessão atual."""
         url = f"{self.base_url}/api/chat"
+        with self._lock:
+            session_generation = self._session_generation
         resp = requests.post(
             url,
             json=self._payload(user_text, stream=False),
@@ -203,8 +223,7 @@ class OllamaClient:
         )
         resp.raise_for_status()
         raw = resp.json().get("message", {}).get("content", "")
-        clean_mem, _ = self.memory.extract_and_store_from_reply(raw)
-        cleaned = sanitize_for_speech(clean_mem)
+        cleaned = sanitize_for_speech(raw)
         if cleaned:
-            self._record_turn(user_text, cleaned)
+            self._record_turn(user_text, cleaned, session_generation)
         return cleaned

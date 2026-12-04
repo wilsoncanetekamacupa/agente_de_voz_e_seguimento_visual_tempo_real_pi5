@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import signal
 import threading
 import webbrowser
 
@@ -16,6 +17,16 @@ from agente_olhos.voice import run_voice_agent
 
 async def _run_all(args: argparse.Namespace) -> None:
     cfg = load_config(args.config)
+    stop_event = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    installed_signals: list[signal.Signals] = []
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(signum, stop_event.set)
+            installed_signals.append(signum)
+        except NotImplementedError:
+            logging.getLogger(__name__).warning("Não foi possível instalar handler para %s", signum.name)
+
     if args.host:
         cfg.server.host = args.host
     if args.port:
@@ -27,36 +38,46 @@ async def _run_all(args: argparse.Namespace) -> None:
         cfg.vision.mode = args.mode
 
     hub = EyesHub(config=cfg)
-    await hub.start()
-
-    ws_local = f"ws://localhost:{hub.port}"
-    http_local = f"http://localhost:{hub.port}"
-    print(f"Agente Olhos ativo em {http_local}")
-
-    if args.open:
-        threading.Timer(0.6, lambda: webbrowser.open(http_local)).start()
-
     tasks: list[asyncio.Task[None]] = []
-    if args.vision:
-        tasks.append(
-            asyncio.create_task(
-                run_tracker(
-                    cfg.vision,
-                    ws_local,
-                    source_name="usb",
-                    preview=args.preview,
+    stop_task: asyncio.Task[bool] | None = None
+    try:
+        await hub.start()
+
+        ws_local = f"ws://localhost:{hub.port}"
+        http_local = f"http://localhost:{hub.port}"
+        print(f"Agente Olhos ativo em {http_local}")
+
+        if args.open:
+            threading.Timer(0.6, lambda: webbrowser.open(http_local)).start()
+
+        if args.vision:
+            tasks.append(
+                asyncio.create_task(
+                    run_tracker(
+                        cfg.vision,
+                        ws_local,
+                        source_name="usb",
+                        preview=args.preview,
+                    )
                 )
             )
-        )
-    if args.voice:
-        tasks.append(asyncio.create_task(run_voice_agent(cfg, ws_url=ws_local)))
+        if args.voice:
+            tasks.append(asyncio.create_task(run_voice_agent(cfg, ws_url=ws_local)))
 
-    try:
-        if tasks:
-            await asyncio.gather(*tasks)
-        else:
-            await asyncio.Future()
+        stop_task = asyncio.create_task(stop_event.wait())
+        done, _ = await asyncio.wait(
+            [*tasks, stop_task],
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for task in done:
+            if task is not stop_task:
+                task.result()
     finally:
+        for signum in installed_signals:
+            loop.remove_signal_handler(signum)
+        if stop_task is not None:
+            stop_task.cancel()
+            await asyncio.gather(stop_task, return_exceptions=True)
         for t in tasks:
             t.cancel()
         if tasks:

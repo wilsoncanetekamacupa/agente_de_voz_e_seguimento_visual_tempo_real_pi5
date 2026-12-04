@@ -5,3 +5,4 @@ requests>=2.31.0
 
 # Dependências para o agente de voz (Whisper local)
 faster-whisper>=1.0.0
+piper-tts>=1.9.0
