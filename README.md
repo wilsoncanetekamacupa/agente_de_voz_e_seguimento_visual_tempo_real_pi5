@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Documentação Completa do Projeto: Agente de Voz e Seguimento Visual em Tempo Real (Raspberry Pi 5)
 
 ## Resumo Executivo
