@@ -1,0 +1,46 @@
+# Copie este ficheiro para config.toml e ajuste conforme o seu hardware.
+
+[server]
+host = "0.0.0.0"
+port = 8765
+ws_url = "ws://localhost:8765"
+heartbeat_interval = 20.0
+
+[vision]
+camera_name = "Logitech Webcam C930e"
+mode = "hybrid" # "hybrid", "face" ou "motion"
+mirror = true
+use_one_euro = true
+one_euro_min_cutoff = 1.2
+one_euro_beta = 0.45
+deadband = 0.015
+send_interval = 0.04
+target_lost_timeout = 3.5
+
+[voice]
+mic_device = "plughw:2,0"
+playback_device = "plughw:1,0"
+piper_bin = "/home/kamacupa/agente-env/bin/piper"
+piper_model = "/home/kamacupa/piper-voices/pt_BR-faber-medium.onnx"
+whisper_model = "base"
+whisper_language = "pt"
+whisper_threads = 4
+whisper_beam_size = 3
+normalize_audio = true
+min_rms = 550.0
+adaptive_vad = true
+noise_multiplier = 2.2
+preroll_seconds = 0.5
+silence_seconds = 1.15
+
+[llm]
+ollama_url = "http://localhost:11434"
+model = "llama3.2:3b"
+max_history_turns = 10
+num_ctx = 3072
+num_predict = 160
+temperature = 0.3
+stream = true
+
+[ui]
+default_theme = "minion" # "minion", "cyber" ou "oled"

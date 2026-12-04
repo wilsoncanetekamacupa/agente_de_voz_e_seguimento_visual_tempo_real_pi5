@@ -1,34 +1,38 @@
+"""Entrypoint do servidor HTTP + WebSocket do Agente Olhos."""
+
+from __future__ import annotations
+
+import argparse
 import asyncio
-import json
-import websockets
+import logging
 
-CLIENTES = set()
+from agente_olhos.config import load_config
+from agente_olhos.hub import serve_forever
 
-async def handler(websocket):
-    CLIENTES.add(websocket)
-    print(f"Cliente ligado. Total: {len(CLIENTES)}")
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Servidor HTTP + WebSocket do Agente Olhos")
+    parser.add_argument("--host", help="Endereço de escuta (ex: 0.0.0.0)")
+    parser.add_argument("--port", type=int, help="Porta TCP (ex: 8765)")
+    parser.add_argument("--config", help="Caminho para ficheiro config.toml")
+    args = parser.parse_args()
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+
+    cfg = load_config(args.config)
+    if args.host:
+        cfg.server.host = args.host
+    if args.port:
+        cfg.server.port = args.port
+
     try:
-        async for mensagem in websocket:
-            # Valida JSON antes de retransmitir para os navegadores/olhos
-            try:
-                dados = json.loads(mensagem)
-            except json.JSONDecodeError:
-                continue
+        asyncio.run(serve_forever(cfg))
+    except KeyboardInterrupt:
+        print("\nServidor encerrado.")
 
-            payload = json.dumps(dados)
-            if CLIENTES:
-                await asyncio.gather(
-                    *(c.send(payload) for c in list(CLIENTES)),
-                    return_exceptions=True,
-                )
-    finally:
-        CLIENTES.discard(websocket)
-        print(f"Cliente desligado. Total: {len(CLIENTES)}")
-
-async def main():
-    async with websockets.serve(handler, "0.0.0.0", 8765):
-        print("Servidor WebSocket ativo em ws://0.0.0.0:8765")
-        await asyncio.Future()
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()

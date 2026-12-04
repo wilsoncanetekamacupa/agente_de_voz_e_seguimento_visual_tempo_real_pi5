@@ -1,0 +1,16 @@
+[Unit]
+Description=Agente Olhos (Servidor Visual + Visão + Voz)
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kamacupa
+WorkingDirectory=/home/kamacupa/agente-olhos
+ExecStart=/home/kamacupa/agente-env/bin/python /home/kamacupa/agente-olhos/run.py --vision --voice
+Restart=always
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

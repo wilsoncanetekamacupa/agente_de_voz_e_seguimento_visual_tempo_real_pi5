@@ -3,73 +3,366 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Agente — Olhos Minions</title>
+  <title>Agente Olhos — Interface Visual</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <style>
+    :root {
+      --bg-base: #060911;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.22);
+      --glass: rgba(15, 23, 42, 0.72);
+      --glass-border: rgba(148, 163, 184, 0.22);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     html, body {
       width: 100%;
       height: 100%;
-      background: #070a10;
+      background: var(--bg-base);
       overflow: hidden;
-      font-family: system-ui, -apple-system, sans-serif;
-      color: #f0f6fc;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text-main);
       user-select: none;
+      -webkit-font-smoothing: antialiased;
     }
+
     canvas {
       display: block;
       width: 100vw;
       height: 100vh;
       cursor: pointer;
+      touch-action: none;
     }
+
+    .top-bar {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 20;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: var(--glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      font-size: 12px;
+      font-weight: 500;
+      color: #cbd5e1;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+    }
+
+    .pill-btn {
+      cursor: pointer;
+      outline: none;
+      color: #e2e8f0;
+    }
+    .pill-btn:hover {
+      background: rgba(30, 41, 59, 0.9);
+      border-color: rgba(148, 163, 184, 0.45);
+      transform: translateY(-1px);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #fbbf24;
+      box-shadow: 0 0 8px currentColor;
+      transition: background 0.25s ease;
+    }
+    .dot.online { background: #34d399; color: #34d399; }
+    .dot.offline { background: #f59e0b; color: #f59e0b; }
+
     .hud {
       position: fixed;
-      bottom: 22px;
+      bottom: 24px;
       left: 50%;
       transform: translateX(-50%);
-      max-width: 82vw;
-      text-align: center;
+      width: min(86vw, 760px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
       pointer-events: none;
+      z-index: 10;
     }
+
+    .hud-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    }
+
     .estado {
-      font-size: 12px;
-      letter-spacing: 0.16em;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
       text-transform: uppercase;
-      color: #93c5fd;
-      margin-bottom: 6px;
+      color: var(--accent);
+      transition: color 0.25s ease;
     }
+
+    .eq {
+      display: inline-flex;
+      align-items: center;
+      gap: 2.5px;
+      height: 14px;
+    }
+    .eq span {
+      width: 2.5px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--accent);
+      transition: height 0.08s ease, background 0.25s ease, opacity 0.25s ease;
+      opacity: 0.45;
+    }
+
     .fala {
-      font-size: clamp(15px, 2vw, 21px);
-      line-height: 1.35;
+      min-height: 1.4em;
+      padding: 10px 18px;
+      border-radius: 16px;
+      background: rgba(10, 15, 28, 0.62);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: clamp(15px, 2vw, 20px);
+      font-weight: 450;
+      line-height: 1.4;
+      text-align: center;
+      color: #f8fafc;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .fala:empty {
+      opacity: 0;
+      transform: translateY(6px);
+      border-color: transparent;
+      background: transparent;
+      padding: 0;
+      min-height: 0;
+    }
+
+    .drawer {
+      position: fixed;
+      top: 58px;
+      right: 16px;
+      width: min(92vw, 340px);
+      padding: 16px;
+      border-radius: 18px;
+      background: rgba(12, 18, 32, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      opacity: 0;
+      transform: translateY(-8px) scale(0.98);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .drawer.open {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .drawer-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .drawer-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #94a3b8;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .btn-grid.four {
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .ctrl-btn {
+      padding: 7px 8px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(30, 41, 59, 0.55);
+      color: #e2e8f0;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .ctrl-btn:hover {
+      background: rgba(51, 65, 85, 0.85);
+      border-color: rgba(148, 163, 184, 0.45);
+    }
+    .ctrl-btn.active {
+      background: rgba(59, 130, 246, 0.28);
+      border-color: #60a5fa;
       color: #ffffff;
     }
-    .badge {
-      position: fixed;
-      top: 14px;
-      right: 16px;
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: #e2e8f0;
+    }
+
+    .chat-form {
+      display: flex;
+      gap: 6px;
+    }
+    .chat-input {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 11px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(15, 23, 42, 0.85);
+      color: #f8fafc;
+      font-size: 13px;
+      outline: none;
+    }
+    .chat-input:focus {
+      border-color: #60a5fa;
+    }
+
+    .hint {
       font-size: 11px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(24, 30, 42, 0.85);
-      border: 1px solid rgba(148, 163, 184, 0.35);
-      color: #cbd5e1;
+      color: #64748b;
+      line-height: 1.4;
     }
   </style>
 </head>
 <body>
-  <div id="wsBadge" class="badge">WS: a ligar...</div>
+  <div class="top-bar">
+    <div id="trackerPill" class="pill" style="display:none;">
+      <span id="trackerText">Rastreio: —</span>
+    </div>
+    <div id="wsBadge" class="pill" title="Estado da ligação WebSocket">
+      <span id="wsDot" class="dot offline"></span>
+      <span id="wsText">A ligar...</span>
+    </div>
+    <button id="fullscreenBtn" class="pill pill-btn" title="Ecrã inteiro (F)">⛶</button>
+    <button id="drawerBtn" class="pill pill-btn" title="Controlos (H)">⚙</button>
+  </div>
+
+  <aside id="controlDrawer" class="drawer" aria-label="Painel de controlo">
+    <div class="drawer-section">
+      <div class="drawer-title">Tema Visual</div>
+      <div class="btn-grid" id="themeButtons">
+        <button class="ctrl-btn" data-theme="minion">Minion</button>
+        <button class="ctrl-btn" data-theme="cyber">Cyber</button>
+        <button class="ctrl-btn" data-theme="oled">OLED Bot</button>
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="drawer-title">Estado &amp; Expressão</div>
+      <div class="btn-grid four" id="stateButtons">
+        <button class="ctrl-btn" data-state="espera">Espera</button>
+        <button class="ctrl-btn" data-state="ouvindo">Ouvindo</button>
+        <button class="ctrl-btn" data-state="pensando">Pensando</button>
+        <button class="ctrl-btn" data-state="falando">Falando</button>
+        <button class="ctrl-btn" data-state="feliz">Feliz</button>
+        <button class="ctrl-btn" data-state="surpreso">Surpreso</button>
+        <button class="ctrl-btn" data-state="dormindo">Dormir</button>
+        <button class="ctrl-btn" id="blinkBtn">Piscar</button>
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="toggle-row">
+        <span>Seguir cursor / toque</span>
+        <button class="ctrl-btn" id="mouseTrackBtn">Inativo</button>
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="drawer-title">Perguntar ao Agente</div>
+      <form class="chat-form" id="chatForm">
+        <input class="chat-input" id="chatInput" type="text" placeholder="Escreve uma pergunta..." autocomplete="off" />
+        <button class="ctrl-btn active" type="submit">Enviar</button>
+      </form>
+    </div>
+
+    <div class="hint">
+      Atalhos: <b>1-8</b> estados • <b>Espaço</b> piscar • <b>T</b> mudar tema • <b>M</b> seguir rato • <b>H</b> painel • <b>F</b> ecrã inteiro
+    </div>
+  </aside>
+
   <canvas id="eyesCanvas"></canvas>
+
   <div class="hud">
-    <div id="estadoLabel" class="estado">espera</div>
+    <div class="hud-chip">
+      <div id="estadoLabel" class="estado">espera</div>
+      <div class="eq" id="eqBars">
+        <span></span><span></span><span></span><span></span><span></span>
+      </div>
+    </div>
     <div id="falaLabel" class="fala"></div>
   </div>
 
   <script>
-    const WS_URL = `ws://${window.location.hostname || "localhost"}:8765`;
+    const STATE_META = {
+      espera:   { label: "espera",   accent: "#93c5fd", glow: "rgba(59, 130, 246, 0.20)" },
+      ouvindo:  { label: "a ouvir",  accent: "#34d399", glow: "rgba(16, 185, 129, 0.28)" },
+      pensando: { label: "a pensar", accent: "#fbbf24", glow: "rgba(245, 158, 11, 0.24)" },
+      falando:  { label: "a falar",  accent: "#60a5fa", glow: "rgba(96, 165, 250, 0.34)" },
+      feliz:    { label: "feliz",    accent: "#fde047", glow: "rgba(250, 204, 21, 0.28)" },
+      surpreso: { label: "surpreso", accent: "#c084fc", glow: "rgba(192, 132, 252, 0.28)" },
+      erro:     { label: "alerta",   accent: "#f87171", glow: "rgba(248, 113, 113, 0.30)" },
+      dormindo: { label: "a dormir", accent: "#64748b", glow: "rgba(51, 65, 85, 0.12)" }
+    };
+
+    const THEMES = ["minion", "cyber", "oled"];
+
     const canvas = document.getElementById("eyesCanvas");
     const ctx = canvas.getContext("2d");
     const estadoLabel = document.getElementById("estadoLabel");
     const falaLabel = document.getElementById("falaLabel");
-    const wsBadge = document.getElementById("wsBadge");
+    const wsDot = document.getElementById("wsDot");
+    const wsText = document.getElementById("wsText");
+    const trackerPill = document.getElementById("trackerPill");
+    const trackerText = document.getElementById("trackerText");
+    const drawer = document.getElementById("controlDrawer");
+    const drawerBtn = document.getElementById("drawerBtn");
+    const fullscreenBtn = document.getElementById("fullscreenBtn");
+    const mouseTrackBtn = document.getElementById("mouseTrackBtn");
+    const eqBars = Array.from(document.querySelectorAll("#eqBars span"));
 
     let w = 0, h = 0, dpr = 1;
     function resize() {
@@ -83,210 +376,746 @@
     window.addEventListener("resize", resize);
     resize();
 
+    const savedTheme = localStorage.getItem("agente_olhos_tema");
     const ui = {
       estado: "espera",
+      tema: THEMES.includes(savedTheme) ? savedTheme : "minion",
       fala: "",
       camX: 0,
       camY: 0,
       lastCamTime: 0,
+      mouseEnabled: false,
+      mouseX: 0,
+      mouseY: 0,
+      lastMouseTime: 0,
+      idleX: 0,
+      idleY: 0,
+      nextIdleSaccade: 0,
       lookX: 0,
       lookY: 0,
+      audioLevel: 0,
+      targetAudioLevel: 0,
       blink: 0,
-      blinking: false,
-      blinkDir: 1,
-      nextBlink: performance.now() + 2500,
+      blinkPhase: "idle", // idle | closing | hold | opening
+      blinkHoldLeft: 0,
+      doubleBlinkPending: false,
+      nextBlink: performance.now() + 2200,
+      squint: 0,
+      targetSquint: 0,
+      happyArch: 0,
+      targetHappyArch: 0,
+      pupilScale: 1,
+      targetPupilScale: 1,
+      ws: null,
+      wsConnected: false
     };
 
-    function triggerBlink() {
-      if (!ui.blinking) {
-        ui.blinking = true;
-        ui.blinkDir = 1;
-        ui.blink = 0;
+    function damp(current, target, speed, dt) {
+      return current + (target - current) * (1 - Math.exp(-speed * dt));
+    }
+
+    function updateThemeButtons() {
+      document.querySelectorAll("#themeButtons .ctrl-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.theme === ui.tema);
+      });
+    }
+
+    function updateStateButtons() {
+      document.querySelectorAll("#stateButtons .ctrl-btn[data-state]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.state === ui.estado);
+      });
+    }
+
+    function setTheme(novoTema, broadcast = false) {
+      if (!THEMES.includes(novoTema)) return;
+      ui.tema = novoTema;
+      localStorage.setItem("agente_olhos_tema", novoTema);
+      updateThemeButtons();
+      if (broadcast && ui.wsConnected && ui.ws) {
+        ui.ws.send(JSON.stringify({ type: "theme", tema: novoTema, origem: "ui" }));
       }
     }
 
-    function setEstado(novoEstado, fala) {
-      ui.estado = novoEstado;
-      estadoLabel.textContent = novoEstado;
+    function setEstado(novoEstado, fala, broadcast = false) {
+      const meta = STATE_META[novoEstado] || STATE_META.espera;
+      ui.estado = novoEstado in STATE_META ? novoEstado : "espera";
+      estadoLabel.textContent = meta.label;
+      document.documentElement.style.setProperty("--accent", meta.accent);
+      document.documentElement.style.setProperty("--accent-soft", meta.glow);
+
       if (typeof fala === "string") {
         ui.fala = fala;
         falaLabel.textContent = fala;
       }
+      updateStateButtons();
+
+      if (broadcast && ui.wsConnected && ui.ws) {
+        ui.ws.send(JSON.stringify({
+          type: "state",
+          estado: ui.estado,
+          fala: ui.fala,
+          origem: "ui"
+        }));
+      }
     }
 
-    canvas.addEventListener("click", () => triggerBlink());
+    function triggerBlink(allowDouble = true) {
+      if (ui.estado === "dormindo") return;
+      if (ui.blinkPhase === "idle") {
+        ui.blinkPhase = "closing";
+        ui.doubleBlinkPending = allowDouble && Math.random() < 0.16;
+      }
+    }
 
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "1") setEstado("espera", "Pronto.");
-      else if (e.key === "2") setEstado("ouvindo", "A ouvir...");
-      else if (e.key === "3") setEstado("pensando", "A pensar...");
-      else if (e.key === "4") setEstado("falando", "A falar...");
-      else if (e.key === " ") triggerBlink();
+    updateThemeButtons();
+    updateStateButtons();
+    setEstado("espera", "");
+
+    // Pointer / Mouse Gaze Tracking
+    function handlePointer(clientX, clientY) {
+      if (!ui.mouseEnabled || w <= 0 || h <= 0) return;
+      ui.mouseX = Math.max(-1, Math.min(1, (clientX / w) * 2 - 1));
+      ui.mouseY = Math.max(-1, Math.min(1, (clientY / h) * 2 - 1));
+      ui.lastMouseTime = performance.now();
+    }
+
+    canvas.addEventListener("pointermove", (e) => handlePointer(e.clientX, e.clientY));
+    canvas.addEventListener("pointerdown", (e) => {
+      handlePointer(e.clientX, e.clientY);
+      triggerBlink(false);
     });
 
-    function drawMinionGoggleEye(cx, cy, radius, side, now) {
-      const openness = Math.max(0.04, 1 - ui.blink);
-      const rimWidth = Math.max(12, radius * 0.22);
-      const innerR = radius - rimWidth * 0.5;
-
-      ctx.save();
-      ctx.fillStyle = "#111827";
-      const strapW = rimWidth * 0.85;
-      const strapH = rimWidth * 0.9;
-      ctx.fillRect(cx + side * (radius - 2), cy - strapH * 0.5, strapW, strapH);
-      ctx.restore();
-
-      ctx.save();
-      const rimGrad = ctx.createLinearGradient(0, cy - radius, 0, cy + radius);
-      rimGrad.addColorStop(0, "#e2e8f0");
-      rimGrad.addColorStop(0.5, "#94a3b8");
-      rimGrad.addColorStop(1, "#475569");
-      ctx.fillStyle = rimGrad;
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = "#0f172a";
-      ctx.lineWidth = Math.max(3, radius * 0.045);
-      ctx.stroke();
-
-      for (const dir of [-1, 1]) {
-        const bx = cx + side * (radius * 0.72);
-        const by = cy + dir * (radius * 0.68);
-        ctx.fillStyle = "#cbd5e1";
-        ctx.beginPath();
-        ctx.arc(bx, by, Math.max(3.5, radius * 0.055), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = "#334155";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+    // UI Controls
+    drawerBtn.addEventListener("click", () => drawer.classList.toggle("open"));
+    fullscreenBtn.addEventListener("click", () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
       }
+    });
+
+    document.querySelectorAll("#themeButtons .ctrl-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setTheme(btn.dataset.theme, true));
+    });
+    document.querySelectorAll("#stateButtons .ctrl-btn[data-state]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const st = btn.dataset.state;
+        const sampleText = {
+          espera: "Pronto.",
+          ouvindo: "Estou a ouvir...",
+          pensando: "A pensar...",
+          falando: "Olá! Como posso ajudar?",
+          feliz: "Que bom ver-te!",
+          surpreso: "Uau, não esperava isso!",
+          dormindo: ""
+        }[st] ?? "";
+        setEstado(st, sampleText, true);
+      });
+    });
+    document.getElementById("blinkBtn").addEventListener("click", () => triggerBlink(false));
+
+    mouseTrackBtn.addEventListener("click", () => {
+      ui.mouseEnabled = !ui.mouseEnabled;
+      mouseTrackBtn.textContent = ui.mouseEnabled ? "Ativo" : "Inativo";
+      mouseTrackBtn.classList.toggle("active", ui.mouseEnabled);
+    });
+
+    document.getElementById("chatForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("chatInput");
+      const pergunta = input.value.trim();
+      if (!pergunta) return;
+      input.value = "";
+
+      if (ui.wsConnected && ui.ws) {
+        ui.ws.send(JSON.stringify({ type: "chat", pergunta }));
+      } else {
+        try {
+          const base = window.location.origin.startsWith("http")
+            ? window.location.origin
+            : `http://${window.location.hostname || "localhost"}:8765`;
+          await fetch(`${base}/api/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pergunta })
+          });
+        } catch (_) {}
+      }
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (document.activeElement?.tagName === "INPUT") {
+        if (e.key === "Escape") document.activeElement.blur();
+        return;
+      }
+      if (e.key === "1") setEstado("espera", "Pronto.", true);
+      else if (e.key === "2") setEstado("ouvindo", "A ouvir...", true);
+      else if (e.key === "3") setEstado("pensando", "A pensar...", true);
+      else if (e.key === "4") setEstado("falando", "A falar...", true);
+      else if (e.key === "5") setEstado("feliz", "Tudo ótimo!", true);
+      else if (e.key === "6") setEstado("surpreso", "Interessante!", true);
+      else if (e.key === "7") setEstado("erro", "Algo falhou.", true);
+      else if (e.key === "8") setEstado("dormindo", "", true);
+      else if (e.key === " ") { e.preventDefault(); triggerBlink(false); }
+      else if (e.key.toLowerCase() === "t") {
+        const nextIdx = (THEMES.indexOf(ui.tema) + 1) % THEMES.length;
+        setTheme(THEMES[nextIdx], true);
+      } else if (e.key.toLowerCase() === "h") {
+        drawer.classList.toggle("open");
+      } else if (e.key.toLowerCase() === "m") {
+        mouseTrackBtn.click();
+      } else if (e.key.toLowerCase() === "f") {
+        fullscreenBtn.click();
+      }
+    });
+
+    // ---------- Rendering Helpers ----------
+
+    function drawBackgroundGlow(now) {
+      const meta = STATE_META[ui.estado] || STATE_META.espera;
+      const pulse = 1 + ui.audioLevel * 0.25 + 0.04 * Math.sin(now * 0.002);
+      const grad = ctx.createRadialGradient(
+        w * 0.5, h * 0.46, Math.min(w, h) * 0.06,
+        w * 0.5, h * 0.48, Math.max(w, h) * 0.58 * pulse
+      );
+      grad.addColorStop(0, meta.glow);
+      grad.addColorStop(0.55, "rgba(15, 23, 42, 0.25)");
+      grad.addColorStop(1, ui.tema === "oled" ? "#000000" : "#050810");
+
+      ctx.fillStyle = ui.tema === "oled" ? "#000000" : "#050810";
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    function drawCurvedEyelids(cx, cy, r, lidColor, rimStroke, blinkAmt, squintAmt, happyAmt) {
+      const closedness = Math.max(0, Math.min(1, blinkAmt));
+
+      if (happyAmt > 0.15 && closedness < 0.5) {
+        // Cheek lift upward crescent for happy smile
+        const lift = r * (0.28 + 0.24 * happyAmt);
+        ctx.save();
+        ctx.fillStyle = lidColor;
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 1.1, cy + r * 1.1);
+        ctx.lineTo(cx - r * 1.1, cy + r * 0.45);
+        ctx.quadraticCurveTo(cx, cy + r * 0.45 - lift, cx + r * 1.1, cy + r * 0.45);
+        ctx.lineTo(cx + r * 1.1, cy + r * 1.1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = rimStroke;
+        ctx.lineWidth = Math.max(2, r * 0.03);
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 1.05, cy + r * 0.45);
+        ctx.quadraticCurveTo(cx, cy + r * 0.45 - lift, cx + r * 1.05, cy + r * 0.45);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const topDrop = Math.max(closedness * 1.05, squintAmt * 0.36);
+      const bottomRise = Math.max(closedness * 0.95, squintAmt * 0.24);
+
+      if (topDrop > 0.01) {
+        const yEdge = cy - r + topDrop * r * 1.1;
+        const curveDip = (1 - topDrop) * r * 0.22;
+        ctx.save();
+        ctx.fillStyle = lidColor;
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 1.1, cy - r * 1.1);
+        ctx.lineTo(cx + r * 1.1, cy - r * 1.1);
+        ctx.lineTo(cx + r * 1.1, yEdge);
+        ctx.quadraticCurveTo(cx, yEdge + curveDip, cx - r * 1.1, yEdge);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = rimStroke;
+        ctx.lineWidth = Math.max(2.2, r * 0.03);
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 1.05, yEdge);
+        ctx.quadraticCurveTo(cx, yEdge + curveDip, cx + r * 1.05, yEdge);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (bottomRise > 0.01) {
+        const yEdge = cy + r - bottomRise * r * 0.95;
+        const curveRise = (1 - bottomRise) * r * 0.16;
+        ctx.save();
+        ctx.fillStyle = lidColor;
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 1.1, cy + r * 1.1);
+        ctx.lineTo(cx + r * 1.1, cy + r * 1.1);
+        ctx.lineTo(cx + r * 1.1, yEdge);
+        ctx.quadraticCurveTo(cx, yEdge - curveRise, cx - r * 1.1, yEdge);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawMinionGoggleScene(centerY, eyeR, spacing, now) {
+      const leftX = w * 0.5 - spacing;
+      const rightX = w * 0.5 + spacing;
+      const strapH = Math.max(24, eyeR * 0.42);
+
+      // Continuous elastic goggle strap to edges + bridge
+      ctx.save();
+      const strapGrad = ctx.createLinearGradient(0, centerY - strapH * 0.5, 0, centerY + strapH * 0.5);
+      strapGrad.addColorStop(0, "#1e293b");
+      strapGrad.addColorStop(0.5, "#0f172a");
+      strapGrad.addColorStop(1, "#020617");
+      ctx.fillStyle = strapGrad;
+      ctx.fillRect(0, centerY - strapH * 0.5, w, strapH);
+
+      // Strap highlight seam
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, centerY - strapH * 0.34);
+      ctx.lineTo(w, centerY - strapH * 0.34);
+      ctx.stroke();
       ctx.restore();
 
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
-      ctx.clip();
+      for (const [cx, side] of [[leftX, -1], [rightX, 1]]) {
+        const rimW = Math.max(14, eyeR * 0.23);
+        const innerR = eyeR - rimW * 0.52;
 
-      ctx.fillStyle = "#f8fafc";
-      ctx.fillRect(cx - innerR, cy - innerR, innerR * 2, innerR * 2);
+        // Outer metallic shadow
+        ctx.save();
+        ctx.shadowColor = "rgba(0, 0, 0, 0.65)";
+        ctx.shadowBlur = eyeR * 0.25;
+        ctx.shadowOffsetY = eyeR * 0.08;
 
-      if (openness > 0.08) {
+        const rimGrad = ctx.createLinearGradient(cx - eyeR, centerY - eyeR, cx + eyeR, centerY + eyeR);
+        rimGrad.addColorStop(0, "#f1f5f9");
+        rimGrad.addColorStop(0.28, "#cbd5e1");
+        rimGrad.addColorStop(0.55, "#64748b");
+        rimGrad.addColorStop(0.82, "#94a3b8");
+        rimGrad.addColorStop(1, "#334155");
+        ctx.fillStyle = rimGrad;
+        ctx.beginPath();
+        ctx.arc(cx, centerY, eyeR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Dark outer rim & inner gasket
+        ctx.save();
+        ctx.strokeStyle = "#090d16";
+        ctx.lineWidth = Math.max(3, eyeR * 0.04);
+        ctx.beginPath();
+        ctx.arc(cx, centerY, eyeR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = Math.max(3, eyeR * 0.05);
+        ctx.beginPath();
+        ctx.arc(cx, centerY, innerR + 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Metallic rivets
+        for (const dir of [-1, 1]) {
+          const bx = cx + side * (eyeR * 0.78);
+          const by = centerY + dir * (eyeR * 0.44);
+          const br = Math.max(3.5, eyeR * 0.05);
+          ctx.fillStyle = "#e2e8f0";
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#334155";
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Clipped eyeball interior
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, centerY, innerR, 0, Math.PI * 2);
+        ctx.clip();
+
+        // 3D shaded sclera
+        const scleraGrad = ctx.createRadialGradient(
+          cx - innerR * 0.18, centerY - innerR * 0.18, innerR * 0.2,
+          cx, centerY, innerR
+        );
+        scleraGrad.addColorStop(0, "#ffffff");
+        scleraGrad.addColorStop(0.75, "#f1f5f9");
+        scleraGrad.addColorStop(1, "#cbd5e1");
+        ctx.fillStyle = scleraGrad;
+        ctx.fillRect(cx - innerR, centerY - innerR, innerR * 2, innerR * 2);
+
         const maxShift = innerR * 0.44;
         const px = cx + ui.lookX * maxShift;
-        const py = cy + ui.lookY * maxShift;
-        const irisR = innerR * 0.44;
+        const py = centerY + ui.lookY * maxShift;
+        const irisR = innerR * 0.46;
 
+        // Iris gradient by mood
         const irisGrad = ctx.createRadialGradient(
-          px - irisR * 0.2,
-          py - irisR * 0.2,
-          irisR * 0.1,
-          px,
-          py,
-          irisR
+          px - irisR * 0.18, py - irisR * 0.18, irisR * 0.08,
+          px, py, irisR
         );
         if (ui.estado === "pensando") {
-          irisGrad.addColorStop(0, "#b45309");
-          irisGrad.addColorStop(0.7, "#78350f");
+          irisGrad.addColorStop(0, "#f59e0b");
+          irisGrad.addColorStop(0.6, "#92400e");
           irisGrad.addColorStop(1, "#451a03");
+        } else if (ui.estado === "erro") {
+          irisGrad.addColorStop(0, "#ef4444");
+          irisGrad.addColorStop(0.65, "#991b1b");
+          irisGrad.addColorStop(1, "#450a0a");
         } else {
-          irisGrad.addColorStop(0, "#92400e");
-          irisGrad.addColorStop(0.65, "#5c2d0c");
+          irisGrad.addColorStop(0, "#b45309");
+          irisGrad.addColorStop(0.55, "#78350f");
           irisGrad.addColorStop(1, "#2c1404");
         }
-
         ctx.fillStyle = irisGrad;
         ctx.beginPath();
         ctx.arc(px, py, irisR, 0, Math.PI * 2);
         ctx.fill();
 
-        const pupilPulse = ui.estado === "falando" ? 1 + 0.06 * Math.sin(now * 0.018) : 1;
-        const pupilR = irisR * (ui.estado === "ouvindo" ? 0.44 : 0.5) * pupilPulse;
-        ctx.fillStyle = "#090d16";
+        // Subtle radial iris fibers
+        ctx.strokeStyle = "rgba(255, 224, 178, 0.16)";
+        ctx.lineWidth = 1;
+        for (let a = 0; a < 16; a++) {
+          const ang = (a / 16) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(px + Math.cos(ang) * irisR * 0.48, py + Math.sin(ang) * irisR * 0.48);
+          ctx.lineTo(px + Math.cos(ang) * irisR * 0.92, py + Math.sin(ang) * irisR * 0.92);
+          ctx.stroke();
+        }
+
+        // Dynamic pupil
+        const speechBoost = ui.estado === "falando" ? 1 + ui.audioLevel * 0.14 : 1;
+        const pupilR = irisR * 0.48 * ui.pupilScale * speechBoost;
+        ctx.fillStyle = "#060911";
         ctx.beginPath();
         ctx.arc(px, py, pupilR, 0, Math.PI * 2);
         ctx.fill();
 
+        // Dual specular catchlights
         ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
         ctx.beginPath();
-        ctx.arc(px + irisR * 0.3, py - irisR * 0.3, irisR * 0.18, 0, Math.PI * 2);
+        ctx.arc(px + irisR * 0.30, py - irisR * 0.30, irisR * 0.19, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+        ctx.fillStyle = "rgba(255, 255, 255, 0.58)";
         ctx.beginPath();
-        ctx.arc(px - irisR * 0.22, py + irisR * 0.22, irisR * 0.08, 0, Math.PI * 2);
+        ctx.arc(px - irisR * 0.24, py + irisR * 0.24, irisR * 0.085, 0, Math.PI * 2);
         ctx.fill();
-      }
 
-      if (openness < 1) {
-        const lidH = innerR * 2 * (1 - openness);
-        ctx.fillStyle = "#e2e8f0";
-        ctx.fillRect(cx - innerR, cy - innerR, innerR * 2, lidH);
-        ctx.strokeStyle = "#334155";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(cx - innerR, cy - innerR + lidH);
-        ctx.lineTo(cx + innerR, cy - innerR + lidH);
-        ctx.stroke();
-      }
+        // Eyelids
+        drawCurvedEyelids(
+          cx, centerY, innerR,
+          "#cbd5e1", "#475569",
+          ui.blink, ui.squint, ui.happyArch
+        );
 
-      ctx.restore();
+        // Inner glass lens sheen
+        const glassGrad = ctx.createLinearGradient(
+          cx - innerR, centerY - innerR,
+          cx + innerR * 0.5, centerY + innerR * 0.5
+        );
+        glassGrad.addColorStop(0, "rgba(255, 255, 255, 0.16)");
+        glassGrad.addColorStop(0.35, "rgba(255, 255, 255, 0.02)");
+        glassGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = glassGrad;
+        ctx.fillRect(cx - innerR, centerY - innerR, innerR * 2, innerR * 2);
+
+        ctx.restore();
+      }
     }
 
-    function frame(now) {
-      if (!ui.blinking && now >= ui.nextBlink) {
-        triggerBlink();
-        ui.nextBlink = now + 2600 + Math.random() * 2800;
+    function drawCyberScene(centerY, eyeR, spacing, now) {
+      const leftX = w * 0.5 - spacing;
+      const rightX = w * 0.5 + spacing;
+      const meta = STATE_META[ui.estado] || STATE_META.espera;
+
+      for (const cx of [leftX, rightX]) {
+        ctx.save();
+        ctx.shadowColor = meta.accent;
+        ctx.shadowBlur = eyeR * (0.28 + ui.audioLevel * 0.25);
+
+        ctx.beginPath();
+        ctx.arc(cx, centerY, eyeR * 0.92, 0, Math.PI * 2);
+        ctx.fillStyle = "#081224";
+        ctx.fill();
+        ctx.restore();
+
+        // Clipped luminous cyber orb
+        const r = eyeR * 0.9;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, centerY, r, 0, Math.PI * 2);
+        ctx.clip();
+
+        const orbGrad = ctx.createRadialGradient(
+          cx - r * 0.25, centerY - r * 0.28, r * 0.08,
+          cx, centerY, r
+        );
+        if (ui.estado === "pensando") {
+          orbGrad.addColorStop(0, "#fde68a");
+          orbGrad.addColorStop(0.5, "#d97706");
+          orbGrad.addColorStop(1, "#451a03");
+        } else if (ui.estado === "ouvindo") {
+          orbGrad.addColorStop(0, "#a7f3d0");
+          orbGrad.addColorStop(0.5, "#059669");
+          orbGrad.addColorStop(1, "#064e3b");
+        } else if (ui.estado === "erro") {
+          orbGrad.addColorStop(0, "#fecaca");
+          orbGrad.addColorStop(0.5, "#dc2626");
+          orbGrad.addColorStop(1, "#450a0a");
+        } else {
+          orbGrad.addColorStop(0, "#7dd3fc");
+          orbGrad.addColorStop(0.55, "#2563eb");
+          orbGrad.addColorStop(1, "#1e3a8a");
+        }
+        ctx.fillStyle = orbGrad;
+        ctx.fillRect(cx - r, centerY - r, r * 2, r * 2);
+
+        // Rotating HUD reticle ring
+        ctx.save();
+        ctx.translate(cx, centerY);
+        ctx.rotate(now * 0.0005);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([8, 12]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Moving pupil
+        const maxShift = r * 0.36;
+        const px = cx + ui.lookX * maxShift;
+        const py = centerY + ui.lookY * maxShift;
+        const pupilR = r * 0.38 * ui.pupilScale * (1 + ui.audioLevel * 0.1);
+
+        ctx.fillStyle = "#050912";
+        ctx.beginPath();
+        ctx.arc(px, py, pupilR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.beginPath();
+        ctx.arc(px - pupilR * 0.36, py - pupilR * 0.36, pupilR * 0.32, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+        ctx.beginPath();
+        ctx.arc(px + pupilR * 0.36, py + pupilR * 0.36, pupilR * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+
+        drawCurvedEyelids(
+          cx, centerY, r,
+          "#070b14", "rgba(125, 211, 252, 0.45)",
+          ui.blink, ui.squint, ui.happyArch
+        );
+        ctx.restore();
       }
-      if (ui.blinking) {
-        ui.blink += ui.blinkDir * 0.15;
-        if (ui.blink >= 1) {
-          ui.blink = 1;
-          ui.blinkDir = -1;
-        } else if (ui.blink <= 0) {
-          ui.blink = 0;
-          ui.blinking = false;
+    }
+
+    function drawOledScene(centerY, eyeR, spacing, now) {
+      const leftX = w * 0.5 - spacing;
+      const rightX = w * 0.5 + spacing;
+      const meta = STATE_META[ui.estado] || STATE_META.espera;
+      const boxW = eyeR * 1.65;
+      const boxH = eyeR * 1.45;
+      const shiftX = ui.lookX * eyeR * 0.32;
+      const shiftY = ui.lookY * eyeR * 0.28;
+
+      for (const cx of [leftX, rightX]) {
+        const ex = cx + shiftX;
+        const ey = centerY + shiftY;
+        const openness = Math.max(0.06, 1 - ui.blink);
+        const hCurr = boxH * openness * (1 - ui.squint * 0.38);
+        const rad = Math.min(boxW * 0.36, hCurr * 0.48);
+
+        ctx.save();
+        ctx.shadowColor = meta.accent;
+        ctx.shadowBlur = eyeR * (0.35 + ui.audioLevel * 0.3);
+        ctx.fillStyle = meta.accent;
+
+        if (ui.happyArch > 0.3 && ui.blink < 0.3) {
+          ctx.lineWidth = Math.max(12, eyeR * 0.16);
+          ctx.lineCap = "round";
+          ctx.strokeStyle = meta.accent;
+          ctx.beginPath();
+          ctx.arc(ex, ey + eyeR * 0.2, eyeR * 0.65, Math.PI * 1.15, Math.PI * 1.85);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.roundRect(ex - boxW * 0.5, ey - hCurr * 0.5, boxW, hCurr, rad);
+          ctx.fill();
+
+          // Subtle OLED scanlines
+          ctx.clip();
+          ctx.fillStyle = "rgba(0, 0, 0, 0.16)";
+          for (let y = ey - hCurr * 0.5; y < ey + hCurr * 0.5; y += 5) {
+            ctx.fillRect(ex - boxW * 0.5, y, boxW, 1.5);
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    // ---------- Animation Loop ----------
+    let lastNow = performance.now();
+
+    function frame(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+      lastNow = now;
+
+      // Blink state machine
+      if (ui.estado === "dormindo") {
+        ui.blink = damp(ui.blink, 0.94, 8, dt);
+      } else {
+        if (ui.blinkPhase === "idle" && now >= ui.nextBlink) {
+          triggerBlink(true);
+          ui.nextBlink = now + 2400 + Math.random() * 3200;
+        }
+        if (ui.blinkPhase === "closing") {
+          ui.blink += dt * 13.5;
+          if (ui.blink >= 1) {
+            ui.blink = 1;
+            ui.blinkPhase = "hold";
+            ui.blinkHoldLeft = 0.032;
+          }
+        } else if (ui.blinkPhase === "hold") {
+          ui.blinkHoldLeft -= dt;
+          if (ui.blinkHoldLeft <= 0) {
+            ui.blinkPhase = "opening";
+          }
+        } else if (ui.blinkPhase === "opening") {
+          ui.blink -= dt * 9.5;
+          if (ui.blink <= 0) {
+            ui.blink = 0;
+            ui.blinkPhase = "idle";
+            if (ui.doubleBlinkPending) {
+              ui.doubleBlinkPending = false;
+              ui.blinkPhase = "closing";
+            }
+          }
         }
       }
 
-      const camRecent = (now - ui.lastCamTime) < 1200;
-      let tx = 0, ty = 0;
-      if (camRecent) {
-        tx = ui.camX;
-        ty = ui.camY;
-      } else if (ui.estado === "pensando") {
-        tx = 0.35;
-        ty = -0.35;
+      // Target expressions by agent state
+      ui.targetSquint = ui.estado === "pensando" ? 0.55 : ui.estado === "erro" ? 0.45 : 0;
+      ui.targetHappyArch = ui.estado === "feliz" ? 0.9 : 0;
+      ui.targetPupilScale =
+        ui.estado === "ouvindo" ? 1.18 :
+        ui.estado === "surpreso" ? 0.72 :
+        ui.estado === "pensando" ? 0.92 : 1.0;
+
+      ui.squint = damp(ui.squint, ui.targetSquint, 10, dt);
+      ui.happyArch = damp(ui.happyArch, ui.targetHappyArch, 10, dt);
+      ui.pupilScale = damp(ui.pupilScale, ui.targetPupilScale, 10, dt);
+
+      // Audio level animation (uses live level from WS if available, else organic cadence)
+      if (ui.estado === "falando") {
+        const fallbackWave = 0.25 + 0.35 * Math.abs(Math.sin(now * 0.013) * Math.cos(now * 0.007));
+        const desired = Math.max(ui.targetAudioLevel, fallbackWave);
+        ui.audioLevel = damp(ui.audioLevel, desired, 18, dt);
+      } else if (ui.estado === "ouvindo") {
+        ui.audioLevel = damp(ui.audioLevel, Math.max(ui.targetAudioLevel, 0.14), 14, dt);
+      } else {
+        ui.targetAudioLevel = 0;
+        ui.audioLevel = damp(ui.audioLevel, 0, 10, dt);
       }
 
-      ui.lookX += (tx - ui.lookX) * 0.22;
-      ui.lookY += (ty - ui.lookY) * 0.22;
+      // Update equalizer bars
+      eqBars.forEach((bar, idx) => {
+        const wave = ui.estado === "falando" || ui.estado === "ouvindo"
+          ? 4 + 10 * Math.min(1, ui.audioLevel * (0.65 + 0.55 * Math.abs(Math.sin(now * 0.012 + idx * 1.1))))
+          : 3;
+        bar.style.height = `${wave.toFixed(1)}px`;
+        bar.style.opacity = (ui.estado === "falando" || ui.estado === "ouvindo") ? "0.95" : "0.35";
+      });
 
+      // Gaze target arbitration: Camera -> Mouse (only if enabled) -> Thinking/Idle Saccades
+      const camActive = (now - ui.lastCamTime) < 4500;
+      const mouseActive = ui.mouseEnabled && (now - ui.lastMouseTime) < 2500;
+      let tx = 0, ty = 0;
+
+      if (ui.estado === "dormindo") {
+        tx = 0;
+        ty = 0.25;
+      } else if (camActive) {
+        tx = ui.camX;
+        ty = ui.camY;
+      } else if (mouseActive) {
+        tx = ui.mouseX;
+        ty = ui.mouseY;
+      } else if (ui.estado === "pensando") {
+        tx = 0.38 + 0.09 * Math.sin(now * 0.003);
+        ty = -0.36 + 0.05 * Math.cos(now * 0.002);
+      } else {
+        if (now >= ui.nextIdleSaccade) {
+          ui.idleX = (Math.random() - 0.5) * 0.45;
+          ui.idleY = (Math.random() - 0.5) * 0.26;
+          ui.nextIdleSaccade = now + 1800 + Math.random() * 2600;
+        }
+        tx = ui.idleX;
+        ty = ui.idleY;
+      }
+
+      ui.lookX = damp(ui.lookX, tx, 11, dt);
+      ui.lookY = damp(ui.lookY, ty, 11, dt);
+
+      // Draw scene
       ctx.clearRect(0, 0, w, h);
+      drawBackgroundGlow(now);
 
-      const eyeR = Math.min(w * 0.145, h * 0.21, 130);
-      const spacing = eyeR * 1.06;
-      const centerY = h * 0.48;
+      const breathe = ui.estado === "dormindo"
+        ? Math.sin(now * 0.0018) * 4
+        : Math.sin(now * 0.0022) * 1.8;
+      const eyeR = Math.min(w * 0.15, h * 0.22, 145);
+      const spacing = eyeR * 1.1;
+      const centerY = h * 0.46 + breathe;
 
-      drawMinionGoggleEye(w * 0.5 - spacing, centerY, eyeR, -1, now);
-      drawMinionGoggleEye(w * 0.5 + spacing, centerY, eyeR, 1, now);
+      if (ui.tema === "cyber") {
+        drawCyberScene(centerY, eyeR, spacing, now);
+      } else if (ui.tema === "oled") {
+        drawOledScene(centerY, eyeR, spacing, now);
+      } else {
+        drawMinionGoggleScene(centerY, eyeR, spacing, now);
+      }
 
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
 
+    // ---------- WebSocket Client ----------
+    function resolveWsUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const customWs = params.get("ws");
+      if (customWs) return customWs;
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const host = window.location.hostname || "localhost";
+      const port = window.location.port || "8765";
+      return `${proto}//${host}:${port}`;
+    }
+
     function connect() {
-      const ws = new WebSocket(WS_URL);
+      const wsUrl = resolveWsUrl();
+
+      const ws = new WebSocket(wsUrl);
+      ui.ws = ws;
+
       ws.onopen = () => {
-        wsBadge.textContent = "WS: ligado";
-        wsBadge.style.color = "#86efac";
+        ui.wsConnected = true;
+        wsDot.className = "dot online";
+        wsText.textContent = "Ligado";
       };
+
       ws.onclose = () => {
-        wsBadge.textContent = "WS: a religar...";
-        wsBadge.style.color = "#fcd34d";
+        ui.wsConnected = false;
+        wsDot.className = "dot offline";
+        wsText.textContent = "A religar...";
         setTimeout(connect, 1500);
       };
+
       ws.onerror = () => ws.close();
+
       ws.onmessage = (ev) => {
         try {
           const data = JSON.parse(ev.data);
@@ -298,12 +1127,25 @@
             ui.camY = Math.max(-1, Math.min(1, data.y));
             ui.lastCamTime = performance.now();
           }
-          if (typeof data.estado === "string") setEstado(data.estado, data.fala);
-          else if (typeof data.fala === "string") {
+          if (typeof data.nivel === "number") {
+            ui.targetAudioLevel = Math.max(0, Math.min(1, data.nivel));
+          }
+          if (typeof data.origem === "string" && data.origem && data.origem !== "ui") {
+            trackerPill.style.display = "inline-flex";
+            trackerText.textContent = `Fonte: ${data.origem}`;
+          }
+          if (typeof data.tema === "string") {
+            setTheme(data.tema, false);
+          }
+          if (typeof data.estado === "string") {
+            setEstado(data.estado, data.fala, false);
+          } else if (typeof data.fala === "string") {
             ui.fala = data.fala;
             falaLabel.textContent = data.fala;
           }
-          if (data.piscar) triggerBlink();
+          if (data.piscar) {
+            triggerBlink(false);
+          }
         } catch (_) {}
       };
     }

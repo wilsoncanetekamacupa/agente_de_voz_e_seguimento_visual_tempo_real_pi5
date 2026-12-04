@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Documentação Completa do Projeto: Agente de Voz e Seguimento Visual em Tempo Real (Raspberry Pi 5)
 
 ## Resumo Executivo
@@ -194,3 +195,147 @@ git pull origin main
 
 * **Latência e carga computacional:** A resolução `320x240` no `tracker_usb.py`, a precisão `int8` no modelo `tiny` do `faster-whisper`, o `keep_alive: 30m` no Ollama e o uso direto de `arecord`/`wave`/`numpy` foram adotados para manter a fluidez no Raspberry Pi 5.
 * **Ajuste experimental:** Variáveis como `WHISPER_MODEL`, `temperature`, `num_predict`, `ALPHA`, `LIMIAR_PIXEIS` e `AREA_MINIMA` podem ser ajustadas para estudos comparativos de precisão, tempo de resposta e consumo de recursos.
+=======
+# Agente Olhos (v2.0)
+
+Assistente local interativo com **olhos expressivos em 60 FPS**, **rastreamento visual híbrido** (rosto + movimento) e **pipeline completo de voz** (Whisper + Ollama + Piper) concebido para **Raspberry Pi 5** e desktop.
+
+---
+
+## Arquitetura
+
+```text
+  [ Câmara USB / Portátil ] ──► VisualTracker (Face + Movimento + Filtro One-Euro)
+                                        │
+                                        ▼
+  [ Microfone ALSA ] ──► VAD Adaptativo + Pre-roll ──► Faster-Whisper
+                                                            │
+                                                            ▼
+  [ Navegador / Ecrã ] ◄── HTTP + WebSocket (:8765) ◄── Ollama (/api/chat stream)
+         │                     (EyesHub)                    │
+         └──────────────► Chat direto & Controlo ───────────▼
+                                                       Piper TTS ──► Coluna ALSA
+```
+
+### Principais Módulos
+
+| Ficheiro / Pasta | Função |
+| --- | --- |
+| `run.py` | Launcher unificado (Servidor + UI + Visão + Voz num único comando) |
+| `servidor_olhos.py` | Servidor HTTP + WebSocket RFC 6455 na mesma porta (`8765`, sem dependências externas) |
+| `index.html` | Interface visual Canvas 60 FPS com 3 temas (`Minion`, `Cyber`, `OLED Bot`), painel de controlo e chat integrado |
+| `tracker_usb.py` | Rastreador visual resiliente para câmara USB (descoberta V4L2 por ID/nome, modo híbrido) |
+| `tracker_portatil.py` | Rastreador para portátil com janela de diagnóstico opcional (`--headless`) e reconexão |
+| `agente_voz.py` | Pipeline de voz completo (VAD adaptativo, normalização de áudio, Whisper `base` beam=3, streaming LLM e Piper) |
+| `conversar_texto.py` | Cliente de conversação via terminal com histórico persistente e comandos (`/limpar`, `/tema`) |
+| `agente_interativo.py` | Inicia o servidor no tema `cyber` e abre automaticamente o navegador |
+| `agente_olhos/` | Pacote modular (`config.py`, `memory.py`, `protocol.py`, `ws_transport.py`, `hub.py`, `vision.py`, `llm.py`, `voice.py`) |
+
+---
+
+## Modo Assistente Pessoal e Aprendizagem
+
+O assistente guarda localmente em `data/memoria.json` (em voz, texto ou chat web) o seu perfil, factos, tarefas e correções de pronúncia:
+
+- **Apresentar-se:** *"O meu nome é Wilson"*
+- **Ensinar factos:** *"Lembra-te que eu trabalho com Raspberry Pi 5"* (também aprende automaticamente preferências duradouras durante a conversa)
+- **Corrigir reconhecimento de voz:** *"Quando eu disser cama cupa quero dizer Kamacupa"* (melhora o `initial_prompt` do Whisper e a transcrição futura)
+- **Tarefas e Lembretes:** *"Lembra-me de comprar café"*, *"Quais são as minhas tarefas?"*, *"Concluir tarefa café"*
+- **Data e Hora exatas:** *"Que horas são?"*, *"Que dia é hoje?"*
+- **Consultar / Limpar Memória:** *"O que sabes sobre mim?"*, *"Limpar conversa"*, *"Limpar toda a memória"*
+
+---
+
+## Instalação Rápida
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+> **Nota:** No Raspberry Pi OS / Debian, o servidor `servidor_olhos.py` e `conversar_texto.py` funcionam apenas com a biblioteca padrão do Python 3.11+ e `requests`. Para visão (`opencv`) e voz (`faster-whisper` + `piper` + `alsa-utils`), instale as dependências no ambiente virtual ou via `apt`.
+
+### Configuração Opcional
+
+Copie `config.example.toml` para `config.toml` e ajuste os seus dispositivos e preferências:
+
+```bash
+cp config.example.toml config.toml
+```
+
+Também pode sobrepor qualquer parâmetro com variáveis de ambiente (`AGENTE_PORT`, `AGENTE_WS_URL`, `AGENTE_OLLAMA_MODEL`, `AGENTE_MIC_DEVICE`, `AGENTE_PLAYBACK_DEVICE`, `AGENTE_UI_THEME`, etc.).
+
+---
+
+## Execução
+
+### 1. Launcher Unificado (Recomendado)
+
+```bash
+# Apenas servidor + interface web (abre http://localhost:8765)
+python3 run.py --open
+
+# Tudo junto no Raspberry Pi 5 (Servidor + Visão USB + Agente de Voz)
+python3 run.py --vision --voice
+
+# Modo Cyber com preview da câmara
+python3 run.py --theme cyber --vision --preview --open
+```
+
+### 2. Execução Modular (Terminais Separados)
+
+```bash
+# Terminal 1: Hub HTTP + WebSocket
+python3 servidor_olhos.py
+
+# Terminal 2: Rastreador visual USB
+python3 tracker_usb.py --mode hybrid
+
+# Terminal 3: Agente de voz OU conversa por texto
+python3 agente_voz.py
+python3 conversar_texto.py
+```
+
+Depois abra `http://localhost:8765` (ou `http://<IP-DO-RASPBERRY>:8765`) no navegador.
+
+---
+
+## Controlos da Interface Web
+
+- **Rato / Toque:** Clique para piscar; mova o cursor para testar o seguimento ocular (quando nenhuma câmara estiver ativa).
+- **Atalhos de Teclado:**
+  - `1`..`8`: Alternar estados (`espera`, `ouvindo`, `pensando`, `falando`, `feliz`, `surpreso`, `erro`, `dormindo`)
+  - `Espaço`: Piscar
+  - `T`: Alternar tema (`Minion` → `Cyber` → `OLED Bot`)
+  - `M`: Ligar/desligar seguimento pelo rato
+  - `H`: Abrir/fechar painel lateral de controlo e chat
+  - `F`: Modo ecrã inteiro (Kiosk)
+
+---
+
+## Protocolo WebSocket e HTTP
+
+- **WebSocket (`ws://<host>:8765`)**:
+  - Ao ligar, o servidor envia imediatamente `{"type": "snapshot", ...}` com o estado atual.
+  - Mensagens aceites:
+    - Olhar: `{"type": "look", "x": -0.35, "y": 0.12, "origem": "usb:face"}`
+    - Estado/Fala: `{"type": "state", "estado": "falando", "fala": "Olá!", "piscar": true}`
+    - Nível de áudio: `{"type": "audio", "nivel": 0.72}`
+    - Tema: `{"type": "theme", "tema": "cyber"}`
+    - Chat direto: `{"type": "chat", "pergunta": "Que horas são?"}`
+- **Endpoints HTTP (`http://<host>:8765`)**:
+  - `GET /` — Interface web dos olhos
+  - `GET /health` — Estado de saúde do servidor e clientes ativos
+  - `GET /api/state` — Snapshot JSON atual
+  - `POST /api/state` — Atualiza estado/tema/coordenadas via HTTP
+  - `POST /api/chat` — Envia pergunta JSON `{"pergunta": "..."}` ao Ollama
+
+---
+
+## Testes
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+>>>>>>> 943a097 (new agente updates)

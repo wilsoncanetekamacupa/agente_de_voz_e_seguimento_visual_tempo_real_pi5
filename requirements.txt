@@ -1,0 +1,7 @@
+# Dependências principais (o servidor HTTP/WebSocket funciona apenas com a stdlib Python 3.11+)
+numpy>=1.26.0
+opencv-python>=4.9.0
+requests>=2.31.0
+
+# Dependências para o agente de voz (Whisper local)
+faster-whisper>=1.0.0

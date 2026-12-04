@@ -1,67 +1,49 @@
+"""Rastreador visual para portátil (com janela opcional e reconexão automática)."""
+
+from __future__ import annotations
+
+import argparse
 import asyncio
-import json
-import cv2
-import websockets
+import logging
 
-WS_URL = "ws://192.168.100.58:8765"
+from agente_olhos.config import load_config
+from agente_olhos.vision import run_tracker
 
-async def enviar_coordenadas():
-    face_cascade = cv2.CascadeClassifier(
-        cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Rastreador visual do portátil para o Agente Olhos")
+    parser.add_argument(
+        "--ws-url",
+        help="URL WebSocket do servidor (ex: ws://192.168.100.58:8765)",
     )
-    cap = cv2.VideoCapture(0)
-    if not cap.isOpened():
-        print("Não foi possível abrir a câmara do portátil.")
-        return
+    parser.add_argument("--mode", choices=["face", "hybrid", "motion"], default="face")
+    parser.add_argument("--camera-index", type=int, default=0)
+    parser.add_argument("--headless", action="store_true", help="Executar sem janela de preview")
+    parser.add_argument("--config", help="Caminho para ficheiro config.toml")
+    args = parser.parse_args()
 
-    x_suave, y_suave = 0.0, 0.0
-    alpha = 0.35  # suavização do movimento (0.1 = mais suave, 0.8 = mais rápido)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+
+    cfg = load_config(args.config)
+    ws_url = args.ws_url or cfg.server.ws_url
+    cfg.vision.mode = args.mode
+    cfg.vision.camera_index = args.camera_index
 
     try:
-        async with websockets.connect(WS_URL) as ws:
-            print(f"Ligado aos olhos em {WS_URL}. Pressiona 'q' na janela da câmara para sair.")
-            while True:
-                ret, frame = cap.read()
-                if not ret:
-                    await asyncio.sleep(0.02)
-                    continue
+        asyncio.run(
+            run_tracker(
+                cfg.vision,
+                ws_url,
+                source_name="portatil",
+                preview=not args.headless,
+            )
+        )
+    except KeyboardInterrupt:
+        print("\nRastreador portátil encerrado.")
 
-                # Espelha horizontalmente para parecer um espelho natural
-                frame = cv2.flip(frame, 1)
-                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                rostos = face_cascade.detectMultiScale(
-                    gray, scaleFactor=1.2, minNeighbors=5, minSize=(80, 80)
-                )
-
-                if len(rostos) > 0:
-                    # Escolhe o maior rosto detetado
-                    x, y, w, h = max(rostos, key=lambda r: r[2] * r[3])
-                    centro_x = x + w / 2.0
-                    centro_y = y + h / 2.0
-                    h_img, w_img = gray.shape
-
-                    # Normaliza para [-1, 1]
-                    x_alvo = ((centro_x / w_img) * 2.0) - 1.0
-                    y_alvo = ((centro_y / h_img) * 2.0) - 1.0
-
-                    x_suave = x_suave + alpha * (x_alvo - x_suave)
-                    y_suave = y_suave + alpha * (y_alvo - y_suave)
-
-                    await ws.send(json.dumps({
-                        "x": round(max(-1.0, min(1.0, x_suave)), 3),
-                        "y": round(max(-1.0, min(1.0, y_suave)), 3)
-                    }))
-
-                    cv2.rectangle(frame, (x, y), (x + w, y + h), (0, 200, 255), 2)
-
-                cv2.imshow("Camera HP - Rastreamento", frame)
-                if cv2.waitKey(1) & 0xFF == ord("q"):
-                    break
-
-                await asyncio.sleep(0.03)
-    finally:
-        cap.release()
-        cv2.destroyAllWindows()
 
 if __name__ == "__main__":
-    asyncio.run(enviar_coordenadas())
+    main()
